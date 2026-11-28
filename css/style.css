@@ -119,6 +119,10 @@ main.wrap{padding-top:28px;padding-bottom:70px;min-height:60vh}
 .cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:30px;align-items:start}
 .stack{display:grid;gap:30px;min-width:0}
 .sec-title{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.sec-acts{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.weeknav{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.weeknav .wk{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;font-size:15px}
+.weeknav .wk span{color:var(--muted)}
 
 .pill{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:5px;background:var(--sea-soft);color:#7d4563;white-space:nowrap}
 .pill.groom{background:var(--groom-soft);color:#24597f}
