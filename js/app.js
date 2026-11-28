@@ -391,6 +391,7 @@ function render() {
   renderHero(); renderNav(); renderFoot();
   const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
   $("view").innerHTML = views[t]();
+  hydrateFiles();
   if (fid) { const el = $(fid); if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
 }
 
@@ -428,6 +429,7 @@ const ICON = {
   euro: ico('<path d="M17.5 6.5A7 7 0 1 0 17.5 17.5"/><path d="M4 10h9M4 14h9"/>'),
   people: ico('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/>'),
   more: ico('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
+  clip: ico('<path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>'),
   scale: ico('<path d="M12 4v16M7 20h10M5 7h14"/><path d="m5 7-2.5 6a3 3 0 0 0 5 0z"/><path d="m19 7-2.5 6a3 3 0 0 0 5 0z"/>'),
   clock: ico('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   note: ico('<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 11h6M9 15h6"/>'),
@@ -482,7 +484,7 @@ function taskRow(t, opts = {}) {
   return `<div class="row ${t.done ? "done" : ""}">
     <label class="check"><input type="checkbox" id="ck-${esc(t.id)}" data-act="toggleTask" data-id="${esc(t.id)}" ${t.done ? "checked" : ""} aria-label="Hotovo: ${esc(t.title)}"></label>
     <div><button class="t" type="button" data-act="editTask" data-id="${esc(t.id)}">${esc(t.title)}</button>${sub.map(x => `<span class="sub">${esc(x)}</span>`).join("")}</div>
-    <div class="meta">${newPill(t)}<span class="pill ${own}">${esc(ownerShort(t.owner))}</span>${d ? `<span class="due ${late ? "late" : ""}">${late ? "Po termíne · " : ""}${esc(fmtD(d))}</span>` : `<span class="due">${esc((PHASES.find(p => p.key === t.phase) || PHASES[9]).short)}</span>`}</div>
+    <div class="meta">${newPill(t)}${clipPill(t)}<span class="pill ${own}">${esc(ownerShort(t.owner))}</span>${d ? `<span class="due ${late ? "late" : ""}">${late ? "Po termíne · " : ""}${esc(fmtD(d))}</span>` : `<span class="due">${esc((PHASES.find(p => p.key === t.phase) || PHASES[9]).short)}</span>`}</div>
   </div>`;
 }
 const LOG_VERB = { add: "pridal", edit: "upravil", done: "dokončil", undone: "znovu otvoril", del: "zmazal" };
@@ -678,6 +680,114 @@ function applyWeeklyPlan() {
   toast(`Termín týždňa dostalo ${dated} ${plural(dated, "úloha", "úlohy", "úloh")}, pribudlo ${added} ${plural(added, "nová", "nové", "nových")}${kept ? `, ${kept} bez zmeny` : ""}.`);
 }
 
+/* ---------- Prílohy (Supabase Storage, súkromný bucket „prilohy“, supabase/storage.sql) ----------
+   Položka má files: [{ id, path, thumb, name, type, size, at, by }]. Fotky sa pred nahraním zmenšia
+   (max. 2000 px) a dostanú náhľad (480 px). Odkazy na súbory sú podpísané na hodinu. */
+const BUCKET = "prilohy";
+const FILE_OK = /^(image\/(jpeg|png|webp|gif)|application\/pdf)$/;
+const FILE_MAX = 20 * 1024 * 1024;
+const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/gif,application/pdf";
+const urlCache = new Map(); // cesta → { url, exp }
+const filesOf = it => Array.isArray(it && it.files) ? it.files : [];
+const isImg = f => /^image\//.test(f.type);
+const clipPill = it => filesOf(it).length ? `<span class="pill line clip" title="Prílohy">${ICON.clip}<span>${filesOf(it).length}</span></span>` : "";
+const thumbBtn = f => isImg(f)
+  ? `<button class="thumb" type="button" data-act="openFile" data-path="${esc(f.path)}" title="${esc(f.name)}"><img data-thumb="${esc(f.thumb || f.path)}" alt="${esc(f.name)}"></button>`
+  : `<button class="thumb pdf" type="button" data-act="openFile" data-path="${esc(f.path)}" title="${esc(f.name)}"><b>PDF</b><span>${esc(f.name)}</span></button>`;
+function filesStrip(it, max = 4) {
+  const fs = filesOf(it); if (!fs.length) return "";
+  return `<div class="thumbs">${fs.slice(0, max).map(thumbBtn).join("")}${fs.length > max ? `<span class="thumb more">+${fs.length - max}</span>` : ""}</div>`;
+}
+function filesBlock(col, it) {
+  return `<div class="files" data-col="${col}" data-id="${esc(it.id)}">
+    <div class="thumbs">${filesOf(it).map(f => `<div class="file">${thumbBtn(f)}<button class="file-del" type="button" data-act="delFile" data-col="${col}" data-id="${esc(it.id)}" data-f="${esc(f.id)}" aria-label="Zmazať prílohu ${esc(f.name)}">×</button></div>`).join("")}</div>
+    <div class="files-add"><label class="btn sm">${ICON.clip}<span>Pridať fotku alebo PDF</span><input class="vh" type="file" multiple accept="${FILE_ACCEPT}" data-upload="${col}" data-id="${esc(it.id)}"></label><span class="small muted files-msg" role="status"></span></div>
+  </div>`;
+}
+const filesField = (col, it) => ({ k: "_files", type: "custom", full: true, render: () => `<div class="files-l">Prílohy</div>${it ? filesBlock(col, it) : `<p class="small muted" style="margin:4px 0 0">Prílohy pridáte po uložení.</p>`}`, read: () => ({}) });
+function refreshFiles(col, id) {
+  const it = (S[col] || []).find(x => x.id === id);
+  document.querySelectorAll(`.files[data-col="${col}"][data-id="${CSS.escape(id)}"]`).forEach(el => { if (it) el.outerHTML = filesBlock(col, it); });
+  if (!modalOpen) render(); else hydrateFiles();
+}
+async function hydrateFiles() {
+  const imgs = [...document.querySelectorAll("img[data-thumb]")], btns = [...document.querySelectorAll("[data-act=openFile]")];
+  if (!imgs.length && !btns.length) return;
+  if (!sync.client) { imgs.forEach(i => i.closest(".thumb").classList.add("off")); return; }
+  const now = Date.now(), need = new Set();
+  imgs.forEach(i => need.add(i.dataset.thumb)); btns.forEach(b => need.add(b.dataset.path));
+  [...need].forEach(p => { const c = urlCache.get(p); if (c && c.exp > now + 60000) need.delete(p); });
+  if (need.size) {
+    const { data, error } = await sync.client.storage.from(BUCKET).createSignedUrls([...need], 3600);
+    if (!error) data.forEach(d => { if (d.signedUrl) urlCache.set(d.path, { url: d.signedUrl, exp: now + 3600e3 }); });
+  }
+  document.querySelectorAll("img[data-thumb]").forEach(i => { const c = urlCache.get(i.dataset.thumb); if (c) { if (i.getAttribute("src") !== c.url) i.src = c.url; } else i.closest(".thumb").classList.add("missing"); });
+}
+function openFile(path) {
+  const c = urlCache.get(path);
+  if (c && c.exp > Date.now()) { window.open(c.url, "_blank", "noopener"); return; }
+  if (!sync.client) { toast("Prílohy sa dajú otvoriť len s pripojením na internet."); return; }
+  const w = window.open("", "_blank"); // otvoriť hneď (inak to Safari zablokuje), adresu doplniť po podpísaní
+  sync.client.storage.from(BUCKET).createSignedUrl(path, 3600).then(({ data, error }) => {
+    if (error || !data) { if (w) w.close(); toast("Súbor sa nepodarilo otvoriť. Možno už bol zmazaný."); return; }
+    urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 3600e3 });
+    if (w) w.location.href = data.signedUrl; else window.location.href = data.signedUrl;
+  });
+}
+// fotka → JPEG s max. stranou `max` px
+async function shrink(file, max, quality) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  return await new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("toBlob")), "image/jpeg", quality));
+}
+async function uploadFiles(col, id, files) {
+  const msg = () => document.querySelector(`.files[data-col="${col}"][data-id="${CSS.escape(id)}"] .files-msg`);
+  const say = t => { const m = msg(); if (m) m.textContent = t; };
+  if (!sync.client) { toast("Prílohy sa dajú pridať len s pripojením k spoločnej databáze."); return; }
+  const bad = files.filter(f => !FILE_OK.test(f.type) || f.size > FILE_MAX);
+  if (bad.length) toast(`${bad.map(f => f.name).join(", ")}: povolené sú fotky (JPEG, PNG, WebP, GIF) a PDF do 20 MB.`);
+  const ok = files.filter(f => !bad.includes(f));
+  const store = sync.client.storage.from(BUCKET);
+  let done = 0;
+  for (const file of ok) {
+    say(`Nahrávam ${done + 1} z ${ok.length}…`);
+    try {
+      const fid = uid("f"), base = `${col}/${id}/${fid}`;
+      let blob = file, thumb = null;
+      if (/^image\/(jpeg|png|webp)$/.test(file.type)) {
+        try { blob = await shrink(file, 2000, 0.85); thumb = await shrink(file, 480, 0.75); } catch (e) { blob = file; thumb = null; }
+      }
+      const ext = blob.type === "image/jpeg" ? "jpg" : blob.type === "application/pdf" ? "pdf" : (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = `${base}.${ext}`, thumbPath = thumb ? `${base}.nahlad.jpg` : "";
+      const up = await store.upload(path, blob, { contentType: blob.type, upsert: false });
+      if (up.error) throw up.error;
+      if (thumb) { const t = await store.upload(thumbPath, thumb, { contentType: "image/jpeg", upsert: false }); if (t.error) throw t.error; }
+      const it = (S[col] || []).find(x => x.id === id);
+      if (!it) { store.remove([path, thumbPath].filter(Boolean)); break; } // položku medzitým zmazali
+      it.files = [...filesOf(it), { id: fid, path, thumb: thumbPath, name: file.name, type: blob.type, size: blob.size, at: Date.now(), by: me() }];
+      save(); done++;
+    } catch (e) { toast(`„${file.name}“ sa nepodarilo nahrať. Skúste znova.`); }
+  }
+  say(""); refreshFiles(col, id);
+  if (done) toast(`Pridané prílohy: ${done}`);
+}
+async function delFile(col, id, fid) {
+  const it = (S[col] || []).find(x => x.id === id); const f = filesOf(it).find(x => x.id === fid);
+  if (!f || !confirm(`Zmazať prílohu „${f.name}“?`)) return;
+  if (!sync.client) { toast("Prílohy sa dajú mazať len s pripojením na internet."); return; }
+  const { error } = await sync.client.storage.from(BUCKET).remove([f.path, f.thumb].filter(Boolean));
+  if (error) { toast("Prílohu sa nepodarilo zmazať. Skúste znova."); return; }
+  it.files = filesOf(it).filter(x => x.id !== fid); save(); refreshFiles(col, id);
+}
+// pri zmazaní položky zmazať aj jej súbory (bez internetu ostanú v úložisku)
+function dropFiles(items) {
+  const paths = [].concat(...[].concat(items).map(it => filesOf(it).flatMap(f => [f.path, f.thumb]))).filter(Boolean);
+  if (paths.length && sync.client) sync.client.storage.from(BUCKET).remove(paths).catch(() => { });
+}
+
 /* ---------- Ponuky: porovnanie sál a dodávateľov ---------- */
 const OFFER_STATUS = [["tip", "Tip"], ["oslovene", "Oslovené"], ["ponuka", "Ponuka prišla"], ["obhliadka", "Obhliadka / stretnutie"], ["vybrane", "Vybrané"], ["zamietnute", "Zamietnuté"]];
 const OFFER_UNITS = [["spolu", "Spolu"], ["osoba", "Na osobu"]];
@@ -710,6 +820,7 @@ function vOffers() {
       ${facts.length ? `<dl class="of-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
       ${url ? `<a class="small of-web" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(String(o.web).replace(/^https?:\/\//i, "").replace(/\/$/, ""))} ↗</a>` : ""}
       ${o.includes ? `<p class="of-inc">${esc(o.includes)}</p>` : ""}
+      ${filesStrip(o)}
       ${lines(o.pros).length || lines(o.cons).length ? `<ul class="of-pc">${lines(o.pros).map(x => `<li class="pro"><span aria-hidden="true">+</span>${esc(x)}</li>`).join("")}${lines(o.cons).map(x => `<li class="con"><span aria-hidden="true">−</span>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${stars(o, "A")}${stars(o, "B")}
       <div class="of-foot">${st === "vybrane" ? `<span class="small muted">Zapísané v Rozpočte</span>` : `<button class="btn sm primary" type="button" data-act="chooseOffer" data-id="${esc(o.id)}">Vybrať</button>`}<button class="btn sm ghost" type="button" data-act="editOffer" data-id="${esc(o.id)}">Upraviť</button></div>
@@ -744,10 +855,11 @@ function offerForm(o, cat) {
       { k: "includes", label: "Čo je v cene", type: "textarea", full: true },
       { k: "pros", label: "Plusy (každý na nový riadok)", type: "textarea", full: true },
       { k: "cons", label: "Mínusy (každý na nový riadok)", type: "textarea", full: true },
-      { k: "note", label: "Poznámka", type: "textarea", full: true }
+      { k: "note", label: "Poznámka", type: "textarea", full: true },
+      filesField("offers", o)
     ],
     onSave: v => { if (isNew) S.offers.push({ id: uid("o"), rateA: 0, rateB: 0, ...v }); else Object.assign(o, v); },
-    onDelete: isNew ? null : () => { S.offers = S.offers.filter(x => x !== o); }
+    onDelete: isNew ? null : () => { dropFiles(o); S.offers = S.offers.filter(x => x !== o); }
   });
 }
 function chooseOffer(o) {
@@ -801,7 +913,7 @@ function vBudget() {
         <td class="ro r num ${left(e) > 0 ? "" : "muted"}">${left(e) > 0 ? eur(left(e)) : "–"}</td>
         <td><input class="cell" type="date" id="b-${esc(e.id)}-due" data-bud="${esc(e.id)}" data-k="due" value="${esc(e.due)}" aria-label="Termín platby" style="min-width:130px"></td>
         <td><select class="cell st s-${esc(e.status)}" id="b-${esc(e.id)}-status" data-bud="${esc(e.id)}" data-k="status" aria-label="Stav">${opt(EXP_STATUS, e.status)}</select></td>
-        <td class="ro"><button class="btn icon ghost" type="button" data-act="editBud" data-id="${esc(e.id)}" title="Detail a poznámka" aria-label="Detail${isNewForMe(e) ? " (nové zmeny)" : ""}">✎</button><button class="btn icon ghost danger" type="button" data-act="delBud" data-id="${esc(e.id)}" title="Zmazať" aria-label="Zmazať">×</button></td>
+        <td class="ro">${filesOf(e).length ? `<button class="btn icon ghost clip-n" type="button" data-act="editBud" data-id="${esc(e.id)}" aria-label="Prílohy (${filesOf(e).length})">${ICON.clip}${filesOf(e).length}</button>` : ""}<button class="btn icon ghost" type="button" data-act="editBud" data-id="${esc(e.id)}" title="Detail a poznámka" aria-label="Detail${isNewForMe(e) ? " (nové zmeny)" : ""}">✎</button><button class="btn icon ghost danger" type="button" data-act="delBud" data-id="${esc(e.id)}" title="Zmazať" aria-label="Zmazať">×</button></td>
       </tr>`).join("")}
       ${items.length ? `<tr class="sum"><td class="ro" colspan="3">Spolu ${esc(c.name)}</td><td class="ro r num">${eur(t.planned)}</td><td class="ro r num">${eur(t.actual)}</td><td class="ro r num">${eur(t.paid)}</td><td class="ro r num">${eur(t.left)}</td><td colspan="3"></td></tr>` : ""}`;
   }).join("");
@@ -996,6 +1108,7 @@ function vNotes() {
   ${list.length ? `<div class="notes">${list.map(n => `<div class="note ${esc(n.color || "")}">
     <input class="nt" id="nt-${esc(n.id)}" data-note="${esc(n.id)}" data-k="title" value="${esc(n.title)}" placeholder="Názov" aria-label="Názov poznámky">
     <textarea id="nb-${esc(n.id)}" data-note="${esc(n.id)}" data-k="body" placeholder="Text poznámky…" aria-label="Text poznámky">${esc(n.body)}</textarea>
+    ${filesBlock("notes", n)}
     <div class="nf"><span>Upravené ${esc(when(n.updated))}</span><span style="display:flex;gap:10px;align-items:center">
       <span class="swatches">${[["", "#fffafb"], ["c-rose", "#fdeef3"], ["c-sage", "#ebf6f2"]].map(([c, bg]) => `<button type="button" data-act="noteColor" data-id="${esc(n.id)}" data-v="${c}" style="background:${bg}" aria-label="Farba"></button>`).join("")}</span>
       <button class="btn sm ghost danger" type="button" data-act="delNote" data-id="${esc(n.id)}">Zmazať</button></span></div>
@@ -1057,13 +1170,14 @@ function openForm({ title, fields, values = {}, onSave, onDelete, hint, saveLabe
     <div class="actions">${onDelete ? `<button class="btn ghost danger" type="button" id="mdel">Zmazať</button>` : ""}<div class="r"><button class="btn" type="button" data-act="closeModal">Zrušiť</button>${onSave ? `<button class="btn primary" type="submit">${esc(saveLabel)}</button>` : ""}</div></div></form>`;
   $("modal").classList.toggle("wide", wide);
   $("modalBack").classList.add("open"); modalOpen = true;
+  hydrateFiles();
   const first = $("modal").querySelector(".input"); if (first) first.focus();
   $("mform").addEventListener("submit", ev => {
     ev.preventDefault();
     const out = {};
     for (const fd of fields) {
       const el = $("f_" + fd.k);
-      if (fd.type === "custom") { const r = fd.read(el); if (r.error) { $("ferr").textContent = r.error; return; } out[fd.k] = r.value; continue; }
+      if (fd.type === "custom") { const r = fd.read(el); if (r.error) { $("ferr").textContent = r.error; return; } if (r.value !== undefined) out[fd.k] = r.value; continue; }
       out[fd.k] = fd.type === "checkbox" ? el.checked : fd.type === "number" ? num(el.value) : el.value.trim();
       if (fd.req && !out[fd.k]) { $("ferr").textContent = `Vyplňte „${fd.label}“.`; el.focus(); return; }
     }
@@ -1091,6 +1205,7 @@ function taskForm(t) {
       { k: "phase", label: "Kedy", type: "select", options: PHASES.map(p => [p.key, p.label]) },
       { k: "due", label: "Vlastný termín (nepovinné)", type: "date" },
       { k: "note", label: "Poznámka", type: "textarea", full: true },
+      filesField("tasks", t),
       { k: "done", label: "Hotovo", type: "checkbox" }
     ],
     hint: S.sections.length ? "" : "Najprv si vytvorte aspoň jednu sekciu.",
@@ -1098,7 +1213,7 @@ function taskForm(t) {
       if (!v.sectionId) { $("ferr").textContent = "Vyberte sekciu."; return false; }
       if (isNew) S.tasks.push({ id: uid("t"), ...v, order: Date.now() }); else Object.assign(t, v);
     },
-    onDelete: isNew ? null : () => { S.tasks = S.tasks.filter(x => x !== t); }
+    onDelete: isNew ? null : () => { dropFiles(t); S.tasks = S.tasks.filter(x => x !== t); }
   });
 }
 function suggestPhase() {
@@ -1115,7 +1230,7 @@ function sectionForm(sec) {
     fields: [{ k: "name", label: "Názov sekcie", full: true, req: true, ph: "napr. Svadobná cesta, Rozlúčka so slobodou…" }],
     hint: !isNew && cnt ? `Zmazaním sekcie zmažete aj ${cnt} ${plural(cnt, "úlohu", "úlohy", "úloh")} v nej.` : "",
     onSave: v => { if (isNew) { const id = uid("s"); S.sections.push({ id, name: v.name }); ui.sec = id; } else sec.name = v.name; },
-    onDelete: isNew ? null : () => { S.sections = S.sections.filter(x => x !== sec); S.tasks = S.tasks.filter(t => t.sectionId !== sec.id); ui.sec = "all"; }
+    onDelete: isNew ? null : () => { S.sections = S.sections.filter(x => x !== sec); dropFiles(S.tasks.filter(t => t.sectionId === sec.id)); S.tasks = S.tasks.filter(t => t.sectionId !== sec.id); ui.sec = "all"; }
   });
 }
 function budgetForm(e, catId) {
@@ -1134,10 +1249,11 @@ function budgetForm(e, catId) {
       { k: "due", label: "Termín ďalšej platby", type: "date" },
       { k: "payer", label: "Kto platí", type: "select", options: PAYERS },
       { k: "status", label: "Stav", type: "select", options: EXP_STATUS },
-      { k: "note", label: "Poznámka", type: "textarea", full: true, ph: "čo je v cene, zálohy, storno podmienky…" }
+      { k: "note", label: "Poznámka", type: "textarea", full: true, ph: "čo je v cene, zálohy, storno podmienky…" },
+      filesField("budget", e)
     ],
     onSave: v => { if (isNew) S.budget.push({ id: uid("b"), ...v }); else Object.assign(e, v); },
-    onDelete: isNew ? null : () => { S.budget = S.budget.filter(x => x !== e); }
+    onDelete: isNew ? null : () => { dropFiles(e); S.budget = S.budget.filter(x => x !== e); }
   });
 }
 function catForm(c) {
@@ -1455,6 +1571,8 @@ document.addEventListener("click", ev => {
     case "applyPlan": applyWeeklyPlan(); break;
     case "moveLate": moveLate(); break;
     case "askWho": askWho(); break;
+    case "openFile": openFile(el.dataset.path); break;
+    case "delFile": delFile(el.dataset.col, id, el.dataset.f); break;
     case "setMe": { try { localStorage.setItem(ME_KEY, el.dataset.v); if (!seenAt()) setSeen(); } catch (e) { } closeModal(); render(); toast(`Toto zariadenie patrí: ${el.dataset.v === "A" ? nameA() : nameB()}`); break; }
     case "seenChanges": setSeen(); render(); break;
     case "week": ui.week = el.dataset.v === "0" ? 0 : ui.week + Number(el.dataset.v); render(); break;
@@ -1468,12 +1586,12 @@ document.addEventListener("click", ev => {
     case "editCat": catForm(S.budgetCats.find(c => c.id === id)); break;
     case "delCat": {
       const c = S.budgetCats.find(x => x.id === id); const n = S.budget.filter(e => e.catId === id).length;
-      if (confirm(`Zmazať kategóriu „${c.name}“${n ? ` aj s ${n} ${plural(n, "položkou", "položkami", "položkami")}` : ""}?`)) { S.budgetCats = S.budgetCats.filter(x => x !== c); S.budget = S.budget.filter(e => e.catId !== id); save(); render(); }
+      if (confirm(`Zmazať kategóriu „${c.name}“${n ? ` aj s ${n} ${plural(n, "položkou", "položkami", "položkami")}` : ""}?`)) { S.budgetCats = S.budgetCats.filter(x => x !== c); dropFiles(S.budget.filter(e => e.catId === id)); S.budget = S.budget.filter(e => e.catId !== id); save(); render(); }
       break;
     }
     case "addBud": { const e = { id: uid("b"), catId: id, name: "", vendor: "", payer: "my", planned: 0, actual: 0, paid: 0, due: "", status: "napad", note: "" }; S.budget.push(e); save(); render(); const inp = $(`b-${e.id}-name`); if (inp) inp.focus(); break; }
     case "editBud": budgetForm(S.budget.find(e => e.id === id)); break;
-    case "delBud": { const e = S.budget.find(x => x.id === id); if (!e.name && !cost(e) || confirm(`Zmazať položku „${e.name || "bez názvu"}“?`)) { S.budget = S.budget.filter(x => x !== e); save(); render(); } break; }
+    case "delBud": { const e = S.budget.find(x => x.id === id); if (!e.name && !cost(e) || confirm(`Zmazať položku „${e.name || "bez názvu"}“?`)) { dropFiles(e); S.budget = S.budget.filter(x => x !== e); save(); render(); } break; }
     case "xlsx": exportXlsx(); break;
     // hostia
     case "addGuest": guestForm(null); break;
@@ -1495,7 +1613,7 @@ document.addEventListener("click", ev => {
     case "delTl": { const h = S.timeline.find(x => x.id === id); if (confirm(`Zmazať „${h.title}“ z programu?`)) { S.timeline = S.timeline.filter(x => x !== h); save(); render(); } break; }
     // poznámky
     case "addNote": { const n = { id: uid("n"), title: "", body: "", color: "", updated: Date.now() }; S.notes.unshift(n); save(); render(); $(`nt-${n.id}`).focus(); break; }
-    case "delNote": { const n = S.notes.find(x => x.id === id); if (!(n.title || n.body) || confirm(`Zmazať poznámku „${n.title || "bez názvu"}“?`)) { S.notes = S.notes.filter(x => x !== n); save(); render(); } break; }
+    case "delNote": { const n = S.notes.find(x => x.id === id); if (!(n.title || n.body) || confirm(`Zmazať poznámku „${n.title || "bez názvu"}“?`)) { dropFiles(n); S.notes = S.notes.filter(x => x !== n); save(); render(); } break; }
     case "noteColor": { const n = S.notes.find(x => x.id === id); n.color = el.dataset.v; save(); render(); break; }
     // tabuľky
     case "pickTable": ui.table = id; render(); break;
@@ -1522,6 +1640,7 @@ document.addEventListener("submit", ev => {
 
 document.addEventListener("change", ev => {
   const el = ev.target;
+  if (el.dataset && el.dataset.upload) { const files = [...el.files]; el.value = ""; if (files.length) uploadFiles(el.dataset.upload, el.dataset.id, files); return; }
   if (el.id === "importFile") { if (el.files[0]) importJson(el.files[0]); el.value = ""; return; }
   const d = el.dataset || {};
   if (d.act === "toggleTask") { const t = S.tasks.find(x => x.id === d.id); t.done = el.checked; save(); renderSoon(); return; }

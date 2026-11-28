@@ -58,7 +58,7 @@ Aby ste plánovač upravovali dvaja z rôznych zariadení, dáta sa ukladajú do
 **Jednorazové nastavenie (asi 15 minút):**
 
 1. Na [supabase.com](https://supabase.com) si založte účet a nový projekt (bezplatný plán stačí, región napr. Frankfurt). Heslo databázy si uložte, aplikácia ho nepotrebuje.
-2. **SQL Editor → New query**: vložte obsah súboru `supabase/schema.sql` a kliknite **Run**. To isté so súbormi `supabase/unlock.sql` a `supabase/history.sql` (história verzií).
+2. **SQL Editor → New query**: vložte obsah súboru `supabase/schema.sql` a kliknite **Run**. To isté so súbormi `supabase/unlock.sql`, `supabase/history.sql` (história verzií) a `supabase/storage.sql` (prílohy).
 3. **Authentication → Sign In / Providers** (alebo *Settings*): vypnite **Allow new users to sign up**.
 4. **Authentication → Users → Add user → Create new user**: zadajte e-mail a dlhé náhodné heslo spoločného účtu (napr. z generátora hesiel), zaškrtnite **Auto Confirm User**. Zadávať ho nebudete, uloží sa len do funkcie.
 5. **Edge Functions → Deploy a new function → Via Editor**: názov `unlock`, vložte obsah `supabase/functions/unlock/index.ts` a nasaďte. V nastaveniach funkcie vypnite **Verify JWT** (funkcia je verejná, chráni ju obmedzenie pokusov).
@@ -76,7 +76,7 @@ delete from auth.refresh_tokens where user_id = (select id::text from auth.users
 delete from auth.sessions where user_id = (select id from auth.users where email = 'E-MAIL');
 ```
 
-Každé zariadenie si pri prvom odomknutí zapamätá, komu patrí. Zmeny od partnera potom vidno na Prehľade (karta „Čo zmenil/a …“) a pri položkách (štítok **Nové**, v detaile „Naposledy upravil/a“). Staršie stavy plánovača si databáza ukladá sama (najviac raz za 10 minút, 60 dní); obnovíte ich v **Záloha dát → História verzií**. Stav synchronizácie je dole na stránke. Bezplatný projekt Supabase sa po týždni bez používania uspí; v Supabase ho jedným klikom zobudíte (dáta ostanú).
+Každé zariadenie si pri prvom odomknutí zapamätá, komu patrí. Zmeny od partnera potom vidno na Prehľade (karta „Čo zmenil/a …“) a pri položkách (štítok **Nové**, v detaile „Naposledy upravil/a“). K úlohám, položkám rozpočtu, ponukám a poznámkam sa dajú pridať **prílohy** (fotky a PDF do 20 MB, fotky sa zmenšia), uložené v súkromnom úložisku Supabase. Staršie stavy plánovača si databáza ukladá sama (najviac raz za 10 minút, 60 dní); obnovíte ich v **Záloha dát → História verzií**. Stav synchronizácie je dole na stránke. Bezplatný projekt Supabase sa po týždni bez používania uspí; v Supabase ho jedným klikom zobudíte (dáta ostanú).
 
 ## Štruktúra
 
@@ -89,6 +89,7 @@ tools/nastav-kod.html – nástroj na vytvorenie js/lock-config.js (otvárajte l
 supabase/schema.sql – tabuľka a prístupové pravidlá pre spoločnú databázu
 supabase/unlock.sql – počítadlo pokusov o odomknutie
 supabase/history.sql – história verzií a obnovenie staršieho stavu
+supabase/storage.sql – úložisko príloh (fotky a PDF)
 supabase/functions/unlock/index.ts – overenie kódu (Edge Function)
 sw.js             – offline režim
 css/style.css     – vzhľad (farby sú premenné v :root na začiatku súboru)
