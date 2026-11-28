@@ -57,7 +57,7 @@ Aby ste plánovač upravovali dvaja z rôznych zariadení, dáta sa ukladajú do
 **Jednorazové nastavenie (asi 15 minút):**
 
 1. Na [supabase.com](https://supabase.com) si založte účet a nový projekt (bezplatný plán stačí, región napr. Frankfurt). Heslo databázy si uložte, aplikácia ho nepotrebuje.
-2. **SQL Editor → New query**: vložte obsah súboru `supabase/schema.sql` a kliknite **Run**. To isté so súborom `supabase/unlock.sql`.
+2. **SQL Editor → New query**: vložte obsah súboru `supabase/schema.sql` a kliknite **Run**. To isté so súbormi `supabase/unlock.sql` a `supabase/history.sql` (história verzií).
 3. **Authentication → Sign In / Providers** (alebo *Settings*): vypnite **Allow new users to sign up**.
 4. **Authentication → Users → Add user → Create new user**: zadajte e-mail a dlhé náhodné heslo spoločného účtu (napr. z generátora hesiel), zaškrtnite **Auto Confirm User**. Zadávať ho nebudete, uloží sa len do funkcie.
 5. **Edge Functions → Deploy a new function → Via Editor**: názov `unlock`, vložte obsah `supabase/functions/unlock/index.ts` a nasaďte. V nastaveniach funkcie vypnite **Verify JWT** (funkcia je verejná, chráni ju obmedzenie pokusov).
@@ -75,7 +75,7 @@ delete from auth.refresh_tokens where user_id = (select id::text from auth.users
 delete from auth.sessions where user_id = (select id from auth.users where email = 'E-MAIL');
 ```
 
-Stav synchronizácie je dole na stránke. Bezplatný projekt Supabase sa po týždni bez používania uspí; v Supabase ho jedným klikom zobudíte (dáta ostanú).
+Staršie stavy plánovača si databáza ukladá sama (najviac raz za 10 minút, 60 dní); obnovíte ich v **Záloha dát → História verzií**. Stav synchronizácie je dole na stránke. Bezplatný projekt Supabase sa po týždni bez používania uspí; v Supabase ho jedným klikom zobudíte (dáta ostanú).
 
 ## Štruktúra
 
@@ -87,6 +87,7 @@ js/lock.js        – obrazovka s kódom
 tools/nastav-kod.html – nástroj na vytvorenie js/lock-config.js (otvárajte lokálne)
 supabase/schema.sql – tabuľka a prístupové pravidlá pre spoločnú databázu
 supabase/unlock.sql – počítadlo pokusov o odomknutie
+supabase/history.sql – história verzií a obnovenie staršieho stavu
 supabase/functions/unlock/index.ts – overenie kódu (Edge Function)
 sw.js             – offline režim
 css/style.css     – vzhľad (farby sú premenné v :root na začiatku súboru)

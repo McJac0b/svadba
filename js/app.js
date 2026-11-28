@@ -1093,12 +1093,41 @@ function settingsForm() {
 function dataMenu() {
   openForm({
     title: "Záloha a prenos dát", fields: [],
-    hint: `Dáta sa ukladajú iba v tomto prehliadači. Ak chcete plánovač používať na viacerých zariadeniach alebo spolu s partnerom, stiahnite zálohu a na druhom zariadení ju načítajte.
+    hint: `${sync.client ? "Dáta sú v spoločnej databáze. Starší stav obnovíte v Histórii verzií; zálohu do súboru si môžete stiahnuť kedykoľvek." : "Dáta sa ukladajú iba v tomto prehliadači. Ak chcete plánovač používať na viacerých zariadeniach alebo spolu s partnerom, stiahnite zálohu a na druhom zariadení ju načítajte."}
       <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
+        <button class="btn" type="button" data-act="history">História verzií</button>
         <button class="btn" type="button" data-act="export">Stiahnuť zálohu (.json)</button>
         <button class="btn" type="button" data-act="import">Načítať zálohu</button>
         <button class="btn ghost danger" type="button" data-act="reset">Obnoviť pôvodné dáta</button></div>`
   });
+}
+
+/* História verzií (supabase/history.sql): databáza ukladá predchádzajúce stavy, obnovenie cez planner_restore. */
+function historyShell(body) {
+  $("modal").innerHTML = `<h2 id="modalTitle">História verzií</h2>${body}<div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zavrieť</button></div></div>`;
+  $("modal").classList.remove("wide"); $("modalBack").classList.add("open"); modalOpen = true;
+}
+const whenTxt = iso => { const d = new Date(iso); return `${fmtD(d)} o ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+async function historyMenu() {
+  if (!sync.client) { historyShell(`<p class="muted">História je v spoločnej databáze, ${navigator.onLine ? "ktorá teraz nie je pripojená." : "bez internetu nie je dostupná."}</p>`); return; }
+  historyShell(`<p class="muted">Načítavam…</p>`);
+  const { data, error } = await sync.client.from("planner_history").select("id, saved_at, summary").eq("planner_id", ROW).order("saved_at", { ascending: false }).limit(100);
+  if (!modalOpen || !$("modalTitle") || $("modalTitle").textContent !== "História verzií") return; // medzitým zatvorené
+  if (error) { historyShell(`<p class="err">História nie je dostupná${/planner_history|relation|schema cache/i.test(error.message) ? ": v Supabase ešte nie je spustený súbor supabase/history.sql." : ". Skúste to znova."}</p>`); return; }
+  historyShell(`<p class="muted small">Stav pred zmenami sa ukladá najviac raz za 10 minút a drží sa 60 dní. Pred obnovením sa súčasný stav uloží sem, takže obnovenie sa dá vrátiť. Obnovenie sa prejaví aj u partnera.</p>
+    ${data.length ? `<div class="list hist">${data.map(h => `<div class="row r2"><div><span class="t" style="cursor:default">${esc(whenTxt(h.saved_at))}</span><span class="sub">${esc(h.summary || "")}</span></div>
+      <div class="meta"><button class="btn sm" type="button" data-act="restoreVer" data-id="${esc(h.id)}" data-when="${esc(whenTxt(h.saved_at))}">Obnoviť</button></div></div>`).join("")}</div>`
+      : `<div class="list"><div class="empty">Zatiaľ žiadne staršie verzie. Prvá sa uloží pri najbližšej zmene.</div></div>`}`);
+}
+async function restoreVersion(id, when) {
+  if (!sync.client || !confirm(`Obnoviť plánovač do stavu z ${when}?\n\nZmena sa prejaví aj u partnera. Súčasný stav sa uloží do histórie, takže sa dá vrátiť.`)) return;
+  clearTimeout(sync.timer);
+  if (sync.dirty && !sync.pushing) await push(); // najprv uložiť rozpísané zmeny
+  if (sync.dirty || sync.pushing) { toast("Ešte sa ukladajú posledné zmeny. Skúste o chvíľu."); return; }
+  const { error } = await sync.client.rpc("planner_restore", { hist_id: Number(id) });
+  if (error) { toast("Obnovenie zlyhalo. Skontrolujte pripojenie a skúste znova."); return; }
+  closeModal(); await pull();
+  toast(`Obnovené do stavu z ${when}`);
 }
 
 /* ---------- export / import / Excel ---------- */
@@ -1210,6 +1239,8 @@ document.addEventListener("click", ev => {
     case "dataMenu": dataMenu(); break;
     case "closeModal": closeModal(); break;
     case "export": exportJson(); break;
+    case "history": historyMenu(); break;
+    case "restoreVer": restoreVersion(el.dataset.id, el.dataset.when); break;
     case "import": $("importFile").click(); break;
     case "reset": if (confirm(`Naozaj vymazať všetky dáta${sync.client ? " (aj v spoločnej databáze u partnera)" : ""} a začať s pôvodným checklistom? Odporúčame najprv stiahnuť zálohu.`)) { S = freshState(); save(); closeModal(); render(); toast("Plánovač obnovený"); } break;
     case "print": window.print(); break;

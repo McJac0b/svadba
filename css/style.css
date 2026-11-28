@@ -418,3 +418,8 @@ html{background:var(--bg)}
   .ov .cols{display:contents}
   .ov .cols>:first-child{order:-1}
 }
+
+/* riadok bez zaškrtávacieho políčka (história verzií) */
+.row.r2{grid-template-columns:minmax(0,1fr) auto}
+.row.r2 .meta{grid-column:auto}
+.hist{max-height:55vh;overflow:auto;margin-top:12px}
