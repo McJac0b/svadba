@@ -526,7 +526,7 @@ function vBudget() {
   const payerStats = PAYERS.map(([k, l]) => ({ l, v: S.budget.filter(e => (e.payer || "my") === k).reduce((a, e) => a + cost(e), 0) })).filter(x => x.v > 0);
 
   return `<div class="page-head"><div><h2>Rozpočet</h2><p>Píšte rovno do tabuľky. Odhad nákladov sa ráta z dohodnutej ceny, a kde ešte nie je, z vášho odhadu.</p></div>
-    <div class="grp" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="addCat">+ Kategória</button><button class="btn" type="button" data-act="budgetCsv">Stiahnuť do Excelu</button></div></div>
+    <div class="grp" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="addCat">+ Kategória</button><button class="btn" type="button" data-act="xlsx">Stiahnuť do Excelu</button></div></div>
   <div class="sumgrid">
     <div><div class="k">Celkový rozpočet</div><div class="v">${s.budget ? eur(s.budget) : `<button class="btn sm" data-act="settings" type="button">Nastaviť</button>`}</div></div>
     <div><div class="k">Odhad nákladov</div><div class="v">${eur(s.est)}</div></div>
@@ -644,7 +644,7 @@ function vGuests() {
     </tr>`;
   };
   return `<div class="page-head"><div><h2>Hostia</h2><p>Rodinu alebo pár zapíšte ako jednu pozvánku a pridajte do nej osoby. Menu, porciu a alergie meníte pri každej osobe.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="guestCsv" ${S.guests.length ? "" : "disabled"}>Stiahnuť do Excelu</button><button class="btn primary" type="button" data-act="addGuest">+ Pridať pozvánku</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="xlsx">Stiahnuť do Excelu</button><button class="btn primary" type="button" data-act="addGuest">+ Pridať pozvánku</button></div></div>
   <div class="sumgrid">
     <div><div class="k">Na zozname</div><div class="v">${s.invited}</div></div>
     <div><div class="k">Príde</div><div class="v sage">${s.yes}</div></div>
@@ -740,7 +740,7 @@ function vTables() {
   }).join("")}<td></td></tr></tfoot>` : "";
   return `<div class="cl">${side}<div>
     <div class="page-head"><div style="flex:1;min-width:240px"><input class="input" id="tblTitle" data-act="tblTitle" data-id="${esc(t.id)}" value="${esc(t.title)}" aria-label="Názov tabuľky" style="font-size:24px;font-weight:700;border-color:transparent;background:transparent;padding:0 4px;width:100%"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="addCol">+ Stĺpec</button><button class="btn" type="button" data-act="tableCsv">Stiahnuť do Excelu</button><button class="btn ghost danger" type="button" data-act="delTable">Zmazať tabuľku</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="addCol">+ Stĺpec</button><button class="btn" type="button" data-act="xlsx">Stiahnuť do Excelu</button><button class="btn ghost danger" type="button" data-act="delTable">Zmazať tabuľku</button></div></div>
     <div class="tbl-wrap"><table class="grid">
       <thead><tr>${t.columns.map(c => `<th class="colh ${c.type === "number" ? "r" : ""}"><button type="button" data-act="editCol" data-id="${esc(c.id)}" title="Upraviť stĺpec">${esc(c.name)} ✎</button></th>`).join("")}<th></th></tr></thead>
       <tbody>${t.rows.map(r => `<tr>${t.columns.map(c => cell(r, c)).join("")}<td class="ro"><button class="btn icon ghost danger" type="button" data-act="delRow" data-id="${esc(r.id)}" aria-label="Zmazať riadok">×</button></td></tr>`).join("") || `<tr><td colspan="${t.columns.length + 1}" class="empty">Žiadne riadky.</td></tr>`}</tbody>
@@ -999,15 +999,60 @@ function dataMenu() {
   });
 }
 
-/* ---------- export / import / CSV ---------- */
+/* ---------- export / import / Excel ---------- */
 function download(name, text, type) {
   const blob = new Blob([text], { type });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
-function csv(rows) { return "﻿" + rows.map(r => r.map(c => { const s = String(c ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(";")).join("\r\n"); }
 const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-const xnum = n => String(Math.round(num(n) * 100) / 100).replace(".", ",");
+/* Excel: jeden .xlsx s hárkom pre každú časť plánovača. SheetJS sa načíta až pri prvom exporte. */
+const XLSX_SRC = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.mini.min.js";
+const XLSX_SRI = "sha384-6fBkVFQw1YKyYpZpKf7bguegzeJqso45fTePEWGNuVaGy70fxEhICA/yswrPjW4+";
+let xlsxLoading = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!xlsxLoading) xlsxLoading = new Promise((res, rej) => {
+    const sc = document.createElement("script"); sc.src = XLSX_SRC; sc.integrity = XLSX_SRI; sc.crossOrigin = "anonymous";
+    sc.onload = () => window.XLSX ? res(window.XLSX) : rej(new Error("XLSX"));
+    sc.onerror = () => { xlsxLoading = null; sc.remove(); rej(new Error("XLSX")); };
+    document.head.appendChild(sc);
+  });
+  return xlsxLoading;
+}
+const xnum = n => Math.round(num(n) * 100) / 100;
+const yes = v => v ? "áno" : "";
+function excelSheets() {
+  const guests = [["Pozvánka", "Pozvánky", "Meno", "Dospelý / dieťa", "Vek", "Odpoveď", "Menu", "Porcia", "Alergie / diéta", "Alkohol", "Strana", "Skupina", "Stôl", "Preferencie", "Telefón", "E-mail", "Ubytovanie", "Noci", "Odvoz", "Dar", "Poznámka"]];
+  S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk")).forEach(g => g.people.forEach((p, i) => guests.push([g.name, invMode(g) === "individualne" ? "individuálna" : "spoločná", personName(g, p, i), p.kid ? "dieťa" : "dospelý", p.kid && String(p.age ?? "").trim() !== "" ? num(p.age) : "", lbl(RSVP, effRsvp(g, p)), lbl(MENU, p.menu || "standard"), lbl(PORTIONS, p.portion || "cela"), p.allergies, drinkLabel(p), sideName(g.side || "AB"), g.group, g.table, g.prefs, g.phone, g.email, yes(g.lodging), num(g.nights) || "", yes(g.transport), g.gift, g.note])));
+  const budget = [["Kategória", "Položka", "Dodávateľ", "Kontakt", "Kto platí", "Odhad €", "Cena €", "Zaplatené €", "Zostáva €", "Termín platby", "Stav", "Poznámka"]];
+  S.budgetCats.forEach(c => S.budget.filter(e => e.catId === c.id).forEach(e => budget.push([c.name, e.name, e.vendor, e.contact, lbl(PAYERS, e.payer || "my"), xnum(e.planned), xnum(e.actual), xnum(e.paid), xnum(left(e)), fmtD(e.due), lbl(EXP_STATUS, e.status), e.note])));
+  const tasks = [["Sekcia", "Úloha", "Kto má na starosti", "Kedy", "Termín", "Hotové", "Poznámka"]];
+  const secIdx = id => { const i = S.sections.findIndex(x => x.id === id); return i < 0 ? S.sections.length : i; };
+  S.tasks.slice().sort((a, b) => secIdx(a.sectionId) - secIdx(b.sectionId) || sortTasks(a, b)).forEach(t => tasks.push([sectionName(t.sectionId), t.title, lbl(ownerOpts(), t.owner || "AB"), (PHASES.find(p => p.key === t.phase) || PHASES[PHASES.length - 1]).label, fmtD(effDue(t)), yes(t.done), t.note]));
+  const timeline = [["Začiatok", "Koniec", "Názov", "Popis", "Miesto", "Kto zodpovedá", "Typ"]];
+  sortedTimeline().forEach(h => timeline.push([h.time, h.end, h.title, h.desc, h.place, h.who, lbl(KINDS, h.kind || "ine")]));
+  const sheets = [["Hostia", guests], ["Rozpočet", budget], ["Checklist", tasks], ["Harmonogram", timeline]];
+  S.tables.forEach(t => sheets.push([t.title || "Tabuľka", [t.columns.map(c => c.name), ...t.rows.map(r => t.columns.map(c => { const v = r.cells[c.id]; return c.type === "check" ? yes(v) : c.type === "number" ? (v === "" || v == null ? "" : xnum(v)) : c.type === "date" ? fmtD(v) : v; }))]]));
+  return sheets;
+}
+async function exportXlsx() {
+  let X;
+  try { X = await loadXlsx(); } catch (e) { toast("Excel sa nepodarilo pripraviť. Skontrolujte pripojenie na internet a skúste znova."); return; }
+  const wb = X.utils.book_new(); const used = new Set();
+  excelSheets().forEach(([title, rows]) => {
+    // názov hárka: max. 31 znakov, bez \ / ? * [ ] :, jedinečný
+    const base = String(title).replace(/[\\/?*[\]:]/g, " ").replace(/\s+/g, " ").trim().slice(0, 31) || "Tabuľka";
+    let name = base;
+    for (let i = 2; used.has(name.toLocaleLowerCase("sk")); i++) name = `${base.slice(0, 30 - String(i).length)} ${i}`;
+    used.add(name.toLocaleLowerCase("sk"));
+    const ws = X.utils.aoa_to_sheet(rows.map(r => r.map(c => c ?? "")));
+    ws["!cols"] = rows[0].map((_, c) => ({ wch: Math.min(50, Math.max(8, ...rows.map(r => String(r[c] ?? "").length)) + 2) }));
+    X.utils.book_append_sheet(wb, ws, name);
+  });
+  X.writeFile(wb, `svadba-${stamp()}.xlsx`, { compression: true });
+  toast("Excel stiahnutý");
+}
 function exportJson() { download(`svadba-zaloha-${stamp()}.json`, JSON.stringify(S, null, 2), "application/json"); toast("Záloha stiahnutá"); }
 function importJson(file) {
   const r = new FileReader();
@@ -1056,11 +1101,7 @@ document.addEventListener("click", ev => {
     case "addBud": { const e = { id: uid("b"), catId: id, name: "", vendor: "", payer: "my", planned: 0, actual: 0, paid: 0, due: "", status: "napad", note: "" }; S.budget.push(e); save(); render(); const inp = $(`b-${e.id}-name`); if (inp) inp.focus(); break; }
     case "editBud": budgetForm(S.budget.find(e => e.id === id)); break;
     case "delBud": { const e = S.budget.find(x => x.id === id); if (!e.name && !cost(e) || confirm(`Zmazať položku „${e.name || "bez názvu"}“?`)) { S.budget = S.budget.filter(x => x !== e); save(); render(); } break; }
-    case "budgetCsv": {
-      const rows = [["Kategória", "Položka", "Dodávateľ", "Kontakt", "Kto platí", "Odhad €", "Cena €", "Zaplatené €", "Zostáva €", "Termín platby", "Stav", "Poznámka"]];
-      S.budgetCats.forEach(c => S.budget.filter(e => e.catId === c.id).forEach(e => rows.push([c.name, e.name, e.vendor, e.contact, lbl(PAYERS, e.payer || "my"), xnum(e.planned), xnum(e.actual), xnum(e.paid), xnum(left(e)), fmtD(e.due), lbl(EXP_STATUS, e.status), e.note])));
-      download(`rozpocet-${stamp()}.csv`, csv(rows), "text/csv;charset=utf-8"); break;
-    }
+    case "xlsx": exportXlsx(); break;
     // hostia
     case "addGuest": guestForm(null); break;
     case "editGuest": guestForm(S.guests.find(g => g.id === id)); break;
@@ -1074,11 +1115,6 @@ document.addEventListener("click", ev => {
       const card = el.closest(".person");
       if (card.parentElement.children.length < 2) { $("ferr").textContent = "V pozvánke musí byť aspoň jedna osoba."; break; }
       card.remove(); break;
-    }
-    case "guestCsv": {
-      const rows = [["Pozvánka", "Pozvánky", "Meno", "Dospelý / dieťa", "Vek", "Odpoveď", "Menu", "Porcia", "Alergie / diéta", "Alkohol", "Strana", "Skupina", "Stôl", "Preferencie", "Telefón", "E-mail", "Ubytovanie", "Noci", "Odvoz", "Dar", "Poznámka"]];
-      S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk")).forEach(g => g.people.forEach((p, i) => rows.push([g.name, invMode(g) === "individualne" ? "individuálna" : "spoločná", personName(g, p, i), p.kid ? "dieťa" : "dospelý", p.kid ? p.age : "", lbl(RSVP, effRsvp(g, p)), lbl(MENU, p.menu || "standard"), lbl(PORTIONS, p.portion || "cela"), p.allergies, drinkLabel(p), sideName(g.side || "AB"), g.group, g.table, g.prefs, g.phone, g.email, g.lodging ? "áno" : "", num(g.nights) || "", g.transport ? "áno" : "", g.gift, g.note])));
-      download(`hostia-${stamp()}.csv`, csv(rows), "text/csv;charset=utf-8"); break;
     }
     // harmonogram
     case "addTl": tlForm(null); break;
@@ -1096,7 +1132,6 @@ document.addEventListener("click", ev => {
     case "editCol": { const t = tbl(); colForm(t.columns.find(c => c.id === id)); break; }
     case "addRow": { const t = tbl(); const r = newRow(t); t.rows.push(r); save(); render(); const f = $(`tc-${r.id}-${t.columns[0].id}`); if (f) f.focus(); break; }
     case "delRow": { const t = tbl(); const r = t.rows.find(x => x.id === id); const filled = Object.values(r.cells).some(v => v !== "" && v !== false); if (!filled || confirm("Zmazať riadok?")) { t.rows = t.rows.filter(x => x !== r); save(); render(); } break; }
-    case "tableCsv": { const t = tbl(); download(`${t.title.replace(/[^\p{L}\p{N}-]+/gu, "-").toLowerCase()}.csv`, csv([t.columns.map(c => c.name), ...t.rows.map(r => t.columns.map(c => c.type === "check" ? (r.cells[c.id] ? "áno" : "") : c.type === "number" ? (r.cells[c.id] === "" ? "" : xnum(r.cells[c.id])) : c.type === "date" ? fmtD(r.cells[c.id]) : r.cells[c.id]))]), "text/csv;charset=utf-8"); break; }
   }
 });
 
