@@ -89,6 +89,40 @@ function freshState() {
   return s;
 }
 const newPerson = (kid, over) => ({ id: uid("p"), name: "", kid: !!kid, age: "", menu: kid ? "detske" : "standard", portion: kid ? "polovicna" : "cela", allergies: "", rsvp: "", drinks: [], ...over });
+/* Úprava checklistu po prejdení prípravy (katolícky obrad, tradičná svadba, bez koordinátorky). Raz, u oboch rovnako:
+   pevné id nových úloh a zmeny podľa názvu, takže súbežné spustenie na dvoch zariadeniach nevytvorí duplicity.
+   Hotové a premenované úlohy ostanú bez zmeny. Nové úlohy s termínom pribudnú, len ak už bol použitý týždenný plán
+   (inak ich pridá plán z js/plan.js). */
+function checklistFix1(s) {
+  const W = parseISO(s.settings.date) || new Date(2027, 8, 15);
+  const sunday = w => { const [y, m, d] = w.split("-").map(Number); let e = new Date(y, m - 1, d + 6); const wd = parseISO(s.settings.date); if (wd && e >= wd) e = new Date(wd.getFullYear(), wd.getMonth(), wd.getDate() - 1); return e; };
+  const phase = d => { for (const p of PHASES) { if (p.m === undefined && p.d === undefined) continue; const b = p.m !== undefined ? new Date(W.getFullYear(), W.getMonth() + p.m, W.getDate()) : new Date(W.getFullYear(), W.getMonth(), W.getDate() + p.d); if (d <= b) return p.key; } return "po"; };
+  const isoD = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const open = title => s.tasks.find(t => t.title === title && !t.done);
+  s.tasks = s.tasks.filter(t => !(t.title === "Zvážiť svadobnú koordinátorku" && !t.done));
+  const mat = open("Podať žiadosť o uzavretie manželstva na matrike");
+  if (mat) { mat.title = "Osvedčenie z matriky pre cirkevný sobáš"; if (!mat.note) mat.note = "Rodné listy a občianske preukazy oboch. Osvedčenie platí 3 mesiace, odovzdáte ho farárovi."; }
+  const kol = open("Zákusky a koláče (rodina / cukráreň)");
+  if (kol && !kol.note) kol.note = "Rozdeľte, kto z rodiny čo pečie a koľko, a kedy koláče prinesú do sály.";
+  const dj = open("DJ / kapela");
+  if (dj) {
+    if (!dj.note) dj.note = "Pri tradičnej svadbe kapela – dobré bývajú obsadené aj rok dopredu, rezervujte spolu so sálou.";
+    if (dj.due === "2027-01-10") { const e = sunday("2026-12-14"); dj.due = isoD(e); dj.phase = phase(e); } // termín z týždenného plánu → december
+  }
+  if (num(s.settings.weeklyPlan) >= 1) {
+    [["2026-12-07", "wp-licencia", "Zistiť, či treba licenciu z vašej farnosti", "s-obrad", "Treba ju, ak sa sobášite v inej farnosti, než kam patríte. Vybavuje sa na fare podľa bydliska."],
+     ["2026-12-14", "wp-nauka-termin", "Dohodnúť termín predmanželskej prípravy", "s-obrad", "Spýtajte sa, či sa dá ešte v januári, víkendovou formou, online alebo v júli a auguste."],
+     ["2027-07-05", "wp-krstne", "Krstné listy (obaja)", "s-obrad", "Z farnosti krstu, zvyčajne nie staršie než 3 – 6 mesiacov (overte na fare). Môžu ich vybaviť rodičia."],
+     ["2027-07-12", "wp-protokol", "Snúbenecký protokol na fare", "s-obrad", "Osobne obaja s farárom; prineste krstné listy a osvedčenie z matriky. Potom nasledujú ohlášky."],
+     ["2027-08-02", "wp-pierka", "Pierka pre hostí", "s-vyzdoba", "Počet podľa potvrdených hostí; objednať u floristky alebo vyrobiť."]
+    ].forEach(([w, id, title, sec, note], i) => {
+      if (s.tasks.some(t => t.id === id)) return;
+      const e = sunday(w);
+      s.tasks.push({ id, sectionId: s.sections.some(x => x.id === sec) ? sec : (s.sections[0] || {}).id, title, owner: "AB", note, phase: phase(e), due: isoD(e), done: false, order: 1e13 + i });
+    });
+  }
+  s.settings.planFix = 1;
+}
 // Verzia 1 mala pri hosťovi len počty dospelých a detí a jedno menu. Verzia 2 má zoznam osôb (people).
 function migrate(s) {
   if (s.version === 1) {
@@ -118,6 +152,7 @@ function migrate(s) {
     });
     s.seatTables.forEach(t => { t.seats = Math.max(t.seats, s.guests.reduce((n, g) => n + g.people.filter(p => p.seat === t.id).length, 0)); });
   }
+  if (num(s.settings.planFix) < 1) checklistFix1(s);
   return s;
 }
 function load() {

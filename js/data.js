@@ -12,15 +12,14 @@ window.TEMPLATE = {
       ["Dohodnúť s rodičmi, kto čím prispeje", "p12", "AB", "Pomôže tabuľka „Kto čo platí“."],
       ["Vybrať svedkov", "p12", "AB", ""],
       ["Vybrať starejšieho / moderátora", "p12", "AB", ""],
-      ["Vybrať družbov a družičky", "p9", "AB", ""],
-      ["Zvážiť svadobnú koordinátorku", "p12", "AB", ""]
+      ["Vybrať družbov a družičky", "p9", "AB", ""]
     ]},
     { id: "s-obrad", name: "Obrad", tasks: [
       ["Rozhodnúť: cirkevný alebo civilný obrad", "p12", "AB", ""],
       ["Rezervovať termín na matrike / na fare", "p12", "AB", "Overte si lehoty a poplatky."],
       ["Zistiť zoznam potrebných dokladov", "p6", "AB", "Zvyčajne rodné listy a občianske preukazy; presný zoznam dá matrika."],
       ["Predmanželská príprava (pri cirkevnom sobáši)", "p6", "AB", ""],
-      ["Podať žiadosť o uzavretie manželstva na matrike", "p3", "AB", ""],
+      ["Osvedčenie z matriky pre cirkevný sobáš", "p1", "AB", "Rodné listy a občianske preukazy oboch. Osvedčenie platí 3 mesiace, odovzdáte ho farárovi."],
       ["Dohodnúť priebeh obradu s farárom / oddávajúcim", "p3", "AB", ""],
       ["Hudba na obrad: organista, spevák, kvarteto", "p6", "AB", ""],
       ["Vybrať čítania / texty a kto ich prečíta", "p1", "AB", ""],
