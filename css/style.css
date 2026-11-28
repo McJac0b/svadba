@@ -446,6 +446,28 @@ html{background:var(--bg)}
 @keyframes slideR{from{transform:translateX(-28px);opacity:.4}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.slide-l,.slide-r{animation:none}}
 
+/* ---------- Mobil: dôležité veci hore ---------- */
+.head-more{display:none}
+@media (max-width:900px){
+  .seat-wrap>.seat-tables{order:-1}  /* stoly najprv, neusadení hostia pod nimi */
+}
+@media (max-width:760px), (max-height:500px) and (pointer:coarse){
+  .page-head .mob-hide{display:none}
+  .head-more{display:inline-flex;align-items:center;justify-content:center;padding:8px 10px}
+  /* Hostia: zoznam hneď pod súhrnom, tabuľky Pozvánky a Alkohol pod zoznamom */
+  body[data-tab="hostia"] #view,body[data-tab="rozpocet"] #view{display:flex;flex-direction:column}
+  body[data-tab="hostia"] #view>.chip-rows,body[data-tab="hostia"] #view>.inv-out,body[data-tab="hostia"] #view>.drinks-out{order:1}
+  /* Rozpočet: kategórie a „kto čo platí“ nad tabuľkou položiek */
+  body[data-tab="rozpocet"] #view>.tbl-wrap{order:1}
+  /* Úlohy: sekcie ako vodorovný pás */
+  .cl>.side{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:2px 16px 6px;scroll-padding:0 16px}
+  .cl>.side::-webkit-scrollbar{display:none}
+  .cl>.side .lbl,.cl>.side button .bar{display:none}
+  .cl>.side button{flex:none;display:flex;align-items:center;gap:6px;white-space:nowrap;border:1px solid var(--line);background:var(--paper);padding:8px 12px;font-size:14px}
+  .cl>.side button[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:none}
+  .cl>.side button[aria-current="true"] .c{color:#fff}
+}
+
 /* riadok bez zaškrtávacieho políčka (história verzií) */
 .row.r2{grid-template-columns:minmax(0,1fr) auto}
 .row.r2 .meta{grid-column:auto}

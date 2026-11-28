@@ -449,7 +449,11 @@ function render() {
   document.body.classList.toggle("is-preview", t === "nahlad");
   renderHero(); renderNav(); renderFoot();
   const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, stoly: vSeating, qr: vQr, menovky: vPlaceCards, sala: vVenueSheet, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
+  document.body.dataset.tab = t;
   $("view").innerHTML = views[t]();
+  compactHead();
+  const curSec = $("view").querySelector('.cl>.side [aria-current="true"]');  // mobil: zvolená sekcia viditeľná v páse
+  if (curSec) curSec.parentElement.scrollLeft = curSec.offsetLeft - 16;
   hydrateFiles();
   if (fid) { const el = $(fid); if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
 }
@@ -509,6 +513,33 @@ function renderNav() {
     + `<button type="button" data-act="more" aria-haspopup="dialog" ${inMore ? 'aria-current="page"' : ""}>${ICON.more}<span>Viac</span></button>`;
   if (renderNav.bar !== bar) { $("tabbar").innerHTML = bar; renderNav.bar = bar; }  // bez zbytočného prekreslenia (iPhone lištu inak na chvíľu skryje)
   $("nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</a>`).join("");
+}
+/* Mobil: v hlavičke obrazovky ostane len hlavné tlačidlo (primárne alebo prvé „+ …“), ostatné sú v menu „⋯“. */
+function compactHead() {
+  const head = $("view").querySelector(".page-head"); if (!head) return;
+  const btns = [...head.querySelectorAll("a.btn, button.btn")];
+  const keep = btns.find(b => b.classList.contains("primary")) || btns.find(b => /^add/.test(b.dataset.act || ""));
+  const rest = btns.filter(b => b !== keep);
+  if (rest.length < 2) return;
+  rest.forEach(b => b.classList.add("mob-hide"));
+  const more = document.createElement("button");
+  more.type = "button"; more.className = "btn head-more"; more.dataset.act = "headMore"; more.setAttribute("aria-label", "Ďalšie akcie"); more.setAttribute("aria-haspopup", "dialog");
+  more.innerHTML = ICON.more;
+  (keep || rest[rest.length - 1]).after(more);
+}
+function headMore() {
+  const items = [...$("view").querySelectorAll(".page-head .mob-hide")];
+  $("modal").innerHTML = `<h2 id="modalTitle">Ďalšie akcie</h2><div class="more"></div>
+    <div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zavrieť</button></div></div>`;
+  const box = $("modal").querySelector(".more");
+  items.forEach(orig => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "more-it"; b.textContent = orig.textContent.trim(); b.disabled = !!orig.disabled;
+    b.addEventListener("click", ev => { ev.stopPropagation(); closeModal(); orig.click(); });  // akciu vykoná pôvodné (skryté) tlačidlo
+    box.appendChild(b);
+  });
+  $("modal").classList.remove("wide");
+  $("modalBack").classList.add("open"); modalOpen = true;
 }
 function moreMenu() {
   const t = tab() === "nahlad" ? "harmonogram" : tab();
@@ -1961,6 +1992,7 @@ document.addEventListener("click", ev => {
     case "ics": exportIcs(); break;
     case "addTask": taskForm(null); break;
     case "editTask": taskForm(S.tasks.find(t => t.id === id)); break;
+    case "headMore": headMore(); break;
     case "taskNextWeek": { const t = S.tasks.find(x => x.id === id); if (t) taskNextWeek(t); break; }
     case "addSection": sectionForm(null); break;
     case "editSection": sectionForm(S.sections.find(s => s.id === id)); break;
