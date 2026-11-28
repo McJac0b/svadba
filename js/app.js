@@ -352,6 +352,10 @@ function renderHero() {
       : n === 0 ? `<div class="big">Dnes</div><div class="lbl">je váš deň</div>`
       : `<div class="big">${-n}</div><div class="lbl">${plural(-n, "deň", "dni", "dní")} od svadby</div>`;
   }
+  const left = W ? dayDiff(today(), W) : null;
+  const sub = !W ? "Dátum ešte nie je určený" : left > 0 ? `${fmtD(W)} · ${left} ${plural(left, "deň", "dni", "dní")} do svadby` : left === 0 ? "Dnes je váš deň" : fmtD(W);
+  $("appbar").innerHTML = `<div class="appbar-in"><div class="ab-t"><h1 class="ab-names">${esc(nameA())} <span class="amp">&amp;</span> ${esc(nameB())}</h1><div class="ab-sub">${esc(sub)}</div></div>
+    <button class="btn icon ghost ab-btn" type="button" data-act="settings" aria-label="Nastavenia">${ICON.gear}</button></div>`;
   $("hero").innerHTML = `<div class="wrap hero-in">
     <div><div class="eyebrow">Svadobný plánovač</div>
       <h1 class="names">${esc(nameA())}<span class="amp">&amp;</span>${esc(nameB())}</h1>
@@ -360,11 +364,42 @@ function renderHero() {
       <div class="hero-actions"><button class="btn sm" data-act="settings" type="button">Nastavenia</button><button class="btn sm ghost" data-act="dataMenu" type="button">Záloha dát</button></div></div>
   </div>`;
 }
+// Ikony pre mobilnú lištu a menu „Viac“ (čiary, farba podľa textu).
+const ico = d => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  home: ico('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5h4v5"/>'),
+  check: ico('<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="m8 12 3 3 5-6"/>'),
+  euro: ico('<path d="M17.5 6.5A7 7 0 1 0 17.5 17.5"/><path d="M4 10h9M4 14h9"/>'),
+  people: ico('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/>'),
+  more: ico('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
+  clock: ico('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
+  note: ico('<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 11h6M9 15h6"/>'),
+  table: ico('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M9.5 9.5v10"/>'),
+  gear: ico('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  save: ico('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/>'),
+  lock: ico('<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>')
+};
+const MOBILE_TABS = [["prehlad", "Prehľad", "home"], ["checklist", "Úlohy", "check"], ["rozpocet", "Rozpočet", "euro"], ["hostia", "Hostia", "people"]];
 function renderNav() {
   const t = tab() === "nahlad" ? "harmonogram" : tab();
   const s = stats();
   const counts = { checklist: s.total - s.done, hostia: s.invited - s.no };
+  // mobil: spodná lišta (ostatné sekcie sú v „Viac“)
+  const inMore = !MOBILE_TABS.some(m => m[0] === t);
+  $("tabbar").innerHTML = MOBILE_TABS.map(([k, l, i]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`).join("")
+    + `<button type="button" data-act="more" aria-haspopup="dialog" ${inMore ? 'aria-current="page"' : ""}>${ICON.more}<span>Viac</span></button>`;
   $("nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</a>`).join("");
+}
+function moreMenu() {
+  const t = tab() === "nahlad" ? "harmonogram" : tab();
+  const link = ([k, l, i]) => `<a class="more-it" href="#${k}" data-act="closeModal" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`;
+  const act = ([a, l, i]) => `<button class="more-it" type="button" data-act="${a}">${ICON[i]}<span>${l}</span></button>`;
+  $("modal").innerHTML = `<h2 id="modalTitle">Viac</h2>
+    <div class="more">${[["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(link).join("")}</div>
+    <div class="more">${[["settings", "Nastavenia", "gear"], ["dataMenu", "Záloha dát", "save"], ["lock", "Zamknúť", "lock"]].map(act).join("")}</div>
+    <div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zavrieť</button></div></div>`;
+  $("modal").classList.remove("wide");
+  $("modalBack").classList.add("open"); modalOpen = true;
 }
 function renderFoot() {
   $("foot").innerHTML = `<span id="savedInfo">${!storageOk ? "Pozor: uloženie v prehliadači nefunguje." : sync.msg ? "" : "Všetko sa ukladá automaticky v tomto prehliadači."}</span>
@@ -403,7 +438,7 @@ function vOverview() {
   const pays = S.budget.filter(e => left(e) > 0 && parseISO(e.due)).sort((a, b) => parseISO(a.due) - parseISO(b.due)).slice(0, 5);
   const prog = sortedTimeline().slice(0, 6);
   const ownRow = (name, o) => `<div class="r"><span>${esc(name)}</span><div class="bar"><i class="sage" style="width:${pct(o.done, o.total)}%"></i></div><span class="num muted">${o.done}/${o.total}</span></div>`;
-  return `
+  return `<div class="ov">
   <section class="stats">
     <div class="card pad stat"><div class="k">Checklist</div>
       <div class="v">${s.done}<small> / ${s.total}</small></div><div class="s">hotových úloh${s.late ? ` · <span style="color:var(--crit);font-weight:700">${s.late} po termíne</span>` : ""}</div>
@@ -438,7 +473,7 @@ function vOverview() {
         <div class="list">${prog.length ? prog.map(h => `<div class="row"><span class="tl-time" style="font-size:20px">${esc(h.time)}</span><div><span class="t" style="cursor:default"><span class="dot k-${esc(h.kind || "ine")}"></span>${esc(h.title)}</span></div><div></div></div>`).join("")
           : `<div class="empty">Harmonogram je prázdny.</div>`}</div></div>
     </div>
-  </section>`;
+  </section></div>`;
 }
 
 /* ---------- Checklist ---------- */
@@ -1162,13 +1197,14 @@ document.addEventListener("click", ev => {
   const tbl = () => S.tables.find(x => x.id === ui.table);
   switch (a) {
     case "settings": settingsForm(); break;
+    case "more": moreMenu(); break;
     case "dataMenu": dataMenu(); break;
     case "closeModal": closeModal(); break;
     case "export": exportJson(); break;
     case "import": $("importFile").click(); break;
     case "reset": if (confirm(`Naozaj vymazať všetky dáta${sync.client ? " (aj v spoločnej databáze u partnera)" : ""} a začať s pôvodným checklistom? Odporúčame najprv stiahnuť zálohu.`)) { S = freshState(); save(); closeModal(); render(); toast("Plánovač obnovený"); } break;
     case "print": window.print(); break;
-    case "lock": (sync.client ? sync.client.auth.signOut() : Promise.resolve()).catch(() => { }).then(() => { if (window.lockPlanner) window.lockPlanner(); }); break;
+    case "lock": closeModal(); (sync.client ? sync.client.auth.signOut() : Promise.resolve()).catch(() => { }).then(() => { if (window.lockPlanner) window.lockPlanner(); }); break;
     // checklist
     case "sec": ui.sec = id; render(); window.scrollTo({ top: $("view").offsetTop - 60 }); break;
     case "taskFilter": ui.taskFilter = el.dataset.v; render(); break;
