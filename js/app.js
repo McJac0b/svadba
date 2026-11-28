@@ -1076,8 +1076,8 @@ document.addEventListener("click", ev => {
       card.remove(); break;
     }
     case "guestCsv": {
-      const rows = [["Pozvánka", "Meno", "Dospelý / dieťa", "Vek", "Odpoveď", "Menu", "Porcia", "Alergie / diéta", "Alkohol", "Strana", "Skupina", "Stôl", "Preferencie", "Telefón", "E-mail", "Ubytovanie", "Noci", "Odvoz", "Dar", "Poznámka"]];
-      S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk")).forEach(g => g.people.forEach((p, i) => rows.push([g.name, personName(g, p, i), p.kid ? "dieťa" : "dospelý", p.kid ? p.age : "", lbl(RSVP, effRsvp(g, p)), lbl(MENU, p.menu || "standard"), lbl(PORTIONS, p.portion || "cela"), p.allergies, drinkLabel(p), sideName(g.side || "AB"), g.group, g.table, g.prefs, g.phone, g.email, g.lodging ? "áno" : "", num(g.nights) || "", g.transport ? "áno" : "", g.gift, g.note])));
+      const rows = [["Pozvánka", "Pozvánky", "Meno", "Dospelý / dieťa", "Vek", "Odpoveď", "Menu", "Porcia", "Alergie / diéta", "Alkohol", "Strana", "Skupina", "Stôl", "Preferencie", "Telefón", "E-mail", "Ubytovanie", "Noci", "Odvoz", "Dar", "Poznámka"]];
+      S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk")).forEach(g => g.people.forEach((p, i) => rows.push([g.name, invMode(g) === "individualne" ? "individuálna" : "spoločná", personName(g, p, i), p.kid ? "dieťa" : "dospelý", p.kid ? p.age : "", lbl(RSVP, effRsvp(g, p)), lbl(MENU, p.menu || "standard"), lbl(PORTIONS, p.portion || "cela"), p.allergies, drinkLabel(p), sideName(g.side || "AB"), g.group, g.table, g.prefs, g.phone, g.email, g.lodging ? "áno" : "", num(g.nights) || "", g.transport ? "áno" : "", g.gift, g.note])));
       download(`hostia-${stamp()}.csv`, csv(rows), "text/csv;charset=utf-8"); break;
     }
     // harmonogram
