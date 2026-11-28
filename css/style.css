@@ -549,3 +549,36 @@ tr.is-new td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .qr-t{font-weight:700;overflow-wrap:anywhere}
 .qr-s{font-size:12px;color:var(--muted);margin-top:4px}
 @media print{.qr-grid{grid-template-columns:repeat(3,1fr);gap:8mm}.qr-card{border-color:#999}}
+
+/* ---------- Menovky (105 × 74 mm, 8 na A4) ---------- */
+.pc-page{display:grid;grid-template-columns:repeat(2,105mm);grid-auto-rows:74.25mm;width:210mm;max-width:100%;margin:0 auto 16px;background:#fff;box-shadow:var(--shadow)}
+.pc-card{border:1px dashed #bbb;display:grid;grid-template-rows:1fr 1fr;overflow:hidden;position:relative}
+.pc-card::after{content:"";position:absolute;left:8mm;right:8mm;top:50%;border-top:1px dotted #ddd}
+.pc-back{transform:rotate(180deg)}
+.pc-face{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2mm 6mm;text-align:center;color:#33222b}
+.pc-rings{width:12mm;height:7.5mm;margin-bottom:1mm}
+.pc-name{font-size:20pt;font-weight:700;line-height:1.1;letter-spacing:-.01em;overflow-wrap:anywhere}
+.pc-table{font-size:9pt;color:#745d68;margin-top:1mm}
+@media (max-width:760px){.pc-page{grid-template-columns:1fr 1fr;width:100%}.pc-page{grid-auto-rows:auto}.pc-card{aspect-ratio:105/74.25}.pc-name{font-size:4.6vw}}
+/* ---------- Podklady pre sálu ---------- */
+.vs-title{font-size:20px;margin-bottom:14px}
+.vs-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+.vs-sum .k{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.vs-sum .v{font-size:30px;font-weight:700}
+.vs-sum .s{font-size:13px;color:var(--muted)}
+.vs-tbl{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}
+.vs-tbl td{padding:2px 0;border-bottom:1px solid var(--line)}
+.vs-tbl .r{text-align:right;font-weight:700}
+.vs-h{font-size:17px;margin:18px 0 8px}
+.vs-list{margin:0;padding-left:20px;font-size:14px}
+.vs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.vs-t{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;break-inside:avoid}
+.vs-t h3{font-size:15px;margin-bottom:6px}
+.vs-t ul{margin:0;padding-left:18px;font-size:13px}
+@media print{
+  @page{size:A4;margin:10mm}
+  body:has(.pc-page){background:#fff}
+  .pc-page{box-shadow:none;margin:0 auto;break-after:page;width:190mm;grid-template-columns:repeat(2,95mm);grid-auto-rows:69mm}
+  .vs-sum .card,.vs-t{box-shadow:none;border-color:#bbb}
+  .vs-grid{grid-template-columns:repeat(2,1fr)}
+}

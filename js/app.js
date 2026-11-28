@@ -358,6 +358,12 @@ const ui = {
 const nameA = () => (S.settings.nameA || "Ženích").trim();
 const nameB = () => (S.settings.nameB || "Nevesta").trim();
 const ownerName = o => o === "A" ? `${nameA()} (ženích)` : o === "B" ? `${nameB()} (nevesta)` : "Spolu";
+// kto pije viac druhov, jeho spotreba sa rozdelí rovnakým dielom
+const drinkEstimate = drinkers => DRINKS.map(d => {
+  let n = 0, share = 0;
+  drinkers.forEach(x => { const l = drinksOf(x.p).filter(k => k !== NO_DRINK); if (l.includes(d.k)) { n++; share += 1 / l.length; } });
+  return { ...d, n, qty: share * drinkRate(d.k) };
+});
 const isNewForMe = it => !!(it && partner() && it.by === partner() && num(it.at) > seenAt());
 const newPill = it => isNewForMe(it) ? `<span class="pill new" title="Zmenil${fem(partner())} ${esc(partner() === "A" ? nameA() : nameB())}">Nové</span>` : "";
 const ownerShort = o => o === "A" ? nameA() : o === "B" ? nameB() : "Spolu";
@@ -431,7 +437,7 @@ function stats() {
 }
 
 /* ---------- vykreslenie ---------- */
-const tab = () => { const h = (location.hash || "").slice(1); return h === "nahlad" || h === "qr" || TABS.some(t => t[0] === h) ? h : "prehlad"; };
+const tab = () => { const h = (location.hash || "").slice(1); return h === "nahlad" || h === "qr" || h === "menovky" || h === "sala" || TABS.some(t => t[0] === h) ? h : "prehlad"; };
 let renderQueued = false;
 function renderSoon() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 0); }
 
@@ -442,7 +448,7 @@ function render() {
   const t = tab();
   document.body.classList.toggle("is-preview", t === "nahlad");
   renderHero(); renderNav(); renderFoot();
-  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, stoly: vSeating, qr: vQr, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
+  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, stoly: vSeating, qr: vQr, menovky: vPlaceCards, sala: vVenueSheet, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
   $("view").innerHTML = views[t]();
   hydrateFiles();
   if (fid) { const el = $(fid); if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
@@ -494,7 +500,7 @@ const ICON = {
 };
 const MOBILE_TABS = [["prehlad", "Prehľad", "home"], ["checklist", "Úlohy", "check"], ["rozpocet", "Rozpočet", "euro"], ["hostia", "Hostia", "people"]];
 function renderNav() {
-  const t = tab() === "nahlad" ? "harmonogram" : tab() === "qr" ? "hostia" : tab();
+  const t = tab() === "nahlad" ? "harmonogram" : tab() === "qr" ? "hostia" : tab() === "menovky" || tab() === "sala" ? "stoly" : tab();
   const s = stats();
   const counts = { checklist: s.total - s.done, hostia: s.invited - s.no };
   // mobil: spodná lišta (ostatné sekcie sú v „Viac“)
@@ -989,12 +995,54 @@ function vSeating() {
   const printTables = S.seatTables.map(t => `<section class="pr-t"><h3>${esc(t.name)}</h3><ol>${at(t.id).filter(x => x.r !== "nepride").map(x => `<li>${esc(personFullName(x.g, x.p, x.i))}${x.p.kid ? " (dieťa)" : ""}${x.p.menu && x.p.menu !== "standard" ? ` – ${esc(lbl(MENU, x.p.menu))}` : ""}${x.p.allergies ? ` – ${esc(x.p.allergies)}` : ""}</li>`).join("")}</ol></section>`).join("");
   const alpha = people.filter(x => seatTable(x.p.seat)).map(x => [personFullName(x.g, x.p, x.i), seatTable(x.p.seat).name]).sort((a, b) => a[0].localeCompare(b[0], "sk"));
   return `<div class="page-head no-print"><div><h2>Zasadací poriadok</h2><p>Ťuknite na hosťa (alebo na názov pozvánky) a potom na „Posadiť sem“ pri stole.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="printSeating" ${seatedN ? "" : "disabled"}>Tlačiť</button><button class="btn" type="button" data-act="addSeatTables">+ Viac stolov</button><button class="btn primary" type="button" data-act="addSeatTable">+ Stôl</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="printSeating" ${seatedN ? "" : "disabled"}>Tlačiť</button><a class="btn" href="#menovky">Menovky</a><a class="btn" href="#sala">Podklady pre sálu</a><button class="btn" type="button" data-act="addSeatTables">+ Viac stolov</button><button class="btn primary" type="button" data-act="addSeatTable">+ Stôl</button></div></div>
     <p class="seat-sum no-print">Usadení <b>${seatedN}</b> z ${people.length} · stoly ${S.seatTables.length} · miesta ${places}${places && places < people.length ? ` · <span class="crit-t">chýba ${people.length - places} ${plural(people.length - places, "miesto", "miesta", "miest")}</span>` : ""}</p>
     <div class="seat-wrap no-print">${side}<div class="seat-tables">${S.seatTables.map(card).join("") || `<div class="list"><div class="empty">Zatiaľ žiadne stoly.<br><button class="btn primary" type="button" data-act="addSeatTables">Pridať stoly</button></div></div>`}</div></div>
     ${seatSel.size ? `<div class="seat-bar no-print" role="status"><span>Vybraní: <b>${seatSel.size}</b> – ťuknite na „Posadiť sem“ pri stole</span><span style="display:flex;gap:8px">${[...seatSel].some(k => { const x = allPeople().find(y => seatKey(y.g, y.p) === k); return x && seatTable(x.p.seat); }) ? `<button class="btn sm" type="button" data-act="seatClear">Postaviť od stola</button>` : ""}<button class="btn sm ghost" type="button" data-act="seatCancel">Zrušiť výber</button></span></div>` : ""}
     <div class="print-only"><h2>Zasadací poriadok – ${esc(nameA())} &amp; ${esc(nameB())}</h2><div class="pr-grid">${printTables}</div>
       <h2 class="pr-break">Kto kde sedí</h2><table class="pr-alpha"><tbody>${alpha.map(([n, t]) => `<tr><td>${esc(n)}</td><td>${esc(t)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+/* Menovky: prekladacie kartičky 105 × 74 mm (8 na A4), meno na oboch stranách, poradie podľa stolov. */
+function vPlaceCards() {
+  const people = attending().map(x => ({ ...x, t: seatTable(x.p.seat) }))
+    .sort((a, b) => (a.t ? S.seatTables.indexOf(a.t) : 1e9) - (b.t ? S.seatTables.indexOf(b.t) : 1e9) || personFullName(a.g, a.p, a.i).localeCompare(personFullName(b.g, b.p, b.i), "sk"));
+  const rings = `<svg class="pc-rings" viewBox="0 0 64 40" aria-hidden="true"><circle cx="24" cy="20" r="14" fill="none" stroke="#c4577f" stroke-width="3"/><circle cx="40" cy="20" r="14" fill="none" stroke="#4f8fc0" stroke-width="3"/></svg>`;
+  const face = x => `<div class="pc-face">${rings}<div class="pc-name">${esc(personName(x.g, x.p, x.i))}</div>${x.t ? `<div class="pc-table">${esc(x.t.name)}</div>` : ""}</div>`;
+  const pages = []; for (let i = 0; i < people.length; i += 8) pages.push(people.slice(i, i + 8));
+  return `<div class="page-head no-print"><div><h2>Menovky</h2><p>${people.length} ${plural(people.length, "menovka", "menovky", "menoviek")} (8 na stranu A4). Vystrihnite po prerušovaných čiarach a preložte v strede, meno je na oboch stranách. Kto nepríde, menovku nemá.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#stoly">Späť</a><button class="btn primary" type="button" data-act="printSeating" ${people.length ? "" : "disabled"}>Tlačiť</button></div></div>
+    ${people.length ? pages.map(pg => `<div class="pc-page">${pg.map(x => `<div class="pc-card"><div class="pc-back">${face(x)}</div><div class="pc-front">${face(x)}</div></div>`).join("")}</div>`).join("")
+      : `<div class="list"><div class="empty">V Hostiach zatiaľ nie sú prichádzajúci hostia.</div></div>`}`;
+}
+/* Podklady pre sálu: počty jedál, diéty a alergie po stoloch, ubytovanie, odvoz a odhad alkoholu. */
+function vVenueSheet() {
+  const people = attending(), ok = people.filter(x => x.r === "pride"), kids = people.filter(x => x.p.kid);
+  const cnt = (list, pairs, f) => pairs.map(([k, l]) => [l, list.filter(x => f(x) === k).length]).filter(x => x[1]);
+  const line = rows => rows.map(([l, n]) => `<tr><td>${esc(l)}</td><td class="r num">${n}</td></tr>`).join("");
+  const special = x => [x.p.kid ? `dieťa${kidAge(x.p) ? " " + kidAge(x.p) : ""}` : "", x.p.menu && x.p.menu !== "standard" ? lbl(MENU, x.p.menu) : "", (x.p.portion || "cela") !== "cela" ? lbl(PORTIONS, x.p.portion) : "", x.p.allergies].filter(Boolean).join(" · ");
+  const tableBlock = (name, list) => `<section class="vs-t"><h3>${esc(name)} <span class="muted">· ${list.length} ${plural(list.length, "osoba", "osoby", "osôb")}</span></h3>
+    <ul>${list.map(x => `<li>${esc(personFullName(x.g, x.p, x.i))}${special(x) ? ` – <b>${esc(special(x))}</b>` : ""}</li>`).join("")}</ul></section>`;
+  const unseated = people.filter(x => !seatTable(x.p.seat));
+  const lodging = S.guests.filter(g => g.lodging && g.people.some(p => effRsvp(g, p) !== "nepride"));
+  const transport = S.guests.filter(g => g.transport && g.people.some(p => effRsvp(g, p) !== "nepride"));
+  const drinks = drinkEstimate(people.filter(x => !x.p.kid)).filter(d => d.n);
+  const st = S.settings;
+  return `<div class="page-head no-print"><div><h2>Podklady pre sálu</h2><p>Prehľad pre kuchyňu a obsluhu. Počíta všetkých, ktorí neodmietli; potvrdených je ${ok.length} z ${people.length}.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#stoly">Späť</a><button class="btn primary" type="button" data-act="printSeating">Tlačiť</button></div></div>
+    <div class="vs">
+      <h2 class="vs-title">Svadba ${esc(nameA())} &amp; ${esc(nameB())}${st.date ? ` · ${esc(fmtD(st.date))}` : ""}${st.venue ? ` · ${esc(st.venue)}` : ""}</h2>
+      <div class="vs-sum">
+        <div class="card pad"><div class="k">Hostia spolu</div><div class="v num">${people.length}</div><div class="s">dospelí ${people.length - kids.length} · deti ${kids.length} · potvrdení ${ok.length}</div></div>
+        <div class="card pad"><div class="k">Menu</div><table class="vs-tbl">${line(cnt(people, MENU, x => x.p.menu || "standard"))}</table></div>
+        <div class="card pad"><div class="k">Porcie</div><table class="vs-tbl">${line(cnt(people, PORTIONS, x => x.p.portion || "cela"))}</table></div>
+        ${drinks.length ? `<div class="card pad"><div class="k">Odhad alkoholu</div><table class="vs-tbl">${drinks.map(d => `<tr><td>${esc(d.label)}</td><td class="r num">${esc(String(Math.ceil(d.qty)))} ${esc(d.unit)}</td></tr>`).join("")}</table></div>` : ""}
+      </div>
+      ${people.some(x => (x.p.allergies || "").trim()) ? `<h3 class="vs-h">Alergie a diéty</h3><ul class="vs-list">${people.filter(x => (x.p.allergies || "").trim()).map(x => `<li>${esc(personFullName(x.g, x.p, x.i))}${seatTable(x.p.seat) ? ` (${esc(seatTable(x.p.seat).name)})` : ""}: <b>${esc(x.p.allergies)}</b></li>`).join("")}</ul>` : ""}
+      <h3 class="vs-h">Po stoloch</h3>
+      <div class="vs-grid">${S.seatTables.map(t => { const l = people.filter(x => x.p.seat === t.id); return l.length ? tableBlock(t.name, l) : ""; }).join("")}${unseated.length ? tableBlock("Zatiaľ bez stola", unseated) : ""}</div>
+      ${lodging.length ? `<h3 class="vs-h">Ubytovanie</h3><ul class="vs-list">${lodging.map(g => `<li>${esc(g.name)}: ${g.people.filter(p => effRsvp(g, p) !== "nepride").length} ${plural(g.people.filter(p => effRsvp(g, p) !== "nepride").length, "osoba", "osoby", "osôb")}${num(g.nights) ? `, ${num(g.nights)} ${plural(num(g.nights), "noc", "noci", "nocí")}` : ""}</li>`).join("")}</ul>` : ""}
+      ${transport.length ? `<h3 class="vs-h">Odvoz</h3><ul class="vs-list">${transport.map(g => `<li>${esc(g.name)}: ${g.people.filter(p => effRsvp(g, p) !== "nepride").length} ${plural(g.people.filter(p => effRsvp(g, p) !== "nepride").length, "osoba", "osoby", "osôb")}</li>`).join("")}</ul>` : ""}
+    </div>`;
 }
 function seatTableForm(t) {
   const isNew = !t;
@@ -1204,12 +1252,7 @@ function vGuests() {
   const drinkers = coming.filter(x => !x.p.kid);
   const noDrink = drinkers.filter(x => drinksOf(x.p).includes(NO_DRINK)).length;
   const unknown = drinkers.filter(x => !drinksOf(x.p).length).length;
-  // kto pije viac druhov, jeho spotreba sa rozdelí rovnakým dielom
-  const drinkStats = DRINKS.map(d => {
-    let n = 0, share = 0;
-    drinkers.forEach(x => { const l = drinksOf(x.p).filter(k => k !== NO_DRINK); if (l.includes(d.k)) { n++; share += 1 / l.length; } });
-    return { ...d, n, qty: share * drinkRate(d.k) };
-  });
+  const drinkStats = drinkEstimate(drinkers);
   const qtyText = d => {
     if (!d.n) return `<span class="muted">–</span>`;
     const q = Math.ceil(d.qty);
@@ -1773,7 +1816,9 @@ function excelSheets() {
   S.offers.forEach(o => offers.push([offerCat(o), o.name, lbl(OFFER_STATUS, o.status || "tip"), num(o.price) ? xnum(o.price) : "", lbl(OFFER_UNITS, o.unit || "spolu"), num(o.capacity) || "", o.dates, o.contact, o.web, o.includes, lines(o.pros).join("; "), lines(o.cons).join("; "), num(o.rateA) || "", num(o.rateB) || "", o.note]));
   const seating = [["Stôl", "Meno", "Pozvánka", "Dospelý / dieťa", "Menu", "Alergie / diéta"]];
   S.seatTables.forEach(t => allPeople().filter(x => x.p.seat === t.id && x.r !== "nepride").forEach(x => seating.push([t.name, personName(x.g, x.p, x.i), x.g.name, x.p.kid ? "dieťa" : "dospelý", lbl(MENU, x.p.menu || "standard"), x.p.allergies])));
-  const sheets = [["Hostia", guests], ["Zasadací poriadok", seating], ["Rozpočet", budget], ["Ponuky", offers], ["Checklist", tasks], ["Harmonogram", timeline]];
+  const notes = [["Názov", "Text", "Upravené", "Prílohy"]];
+  S.notes.forEach(n => notes.push([n.title, n.body, n.updated ? whenTxt(num(n.updated)) : "", filesOf(n).map(f => f.name).join(", ")]));
+  const sheets = [["Hostia", guests], ["Zasadací poriadok", seating], ["Rozpočet", budget], ["Ponuky", offers], ["Checklist", tasks], ["Harmonogram", timeline], ["Poznámky", notes]];
   S.tables.forEach(t => sheets.push([t.title || "Tabuľka", [t.columns.map(c => c.name), ...t.rows.map(r => t.columns.map(c => { const v = r.cells[c.id]; return c.type === "check" ? yes(v) : c.type === "number" ? (v === "" || v == null ? "" : xnum(v)) : c.type === "date" ? fmtD(v) : v; }))]]));
   return sheets;
 }
