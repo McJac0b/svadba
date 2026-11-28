@@ -403,7 +403,8 @@ html{background:var(--bg)}
   .ab-names .amp{color:var(--accent);font-weight:500}
   .ab-sub{font-size:13px;color:var(--muted)}
   .ab-btn{padding:8px;color:var(--muted)}
-  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(255,252,253,.96);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:1px solid var(--line);
+  /* plné pozadie bez backdrop-filter a vlastná vrstva: na iPhone (ikona na ploche) inak lišta pri posúvaní a prekreslení mizne */
+  .tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:var(--paper);border-top:1px solid var(--line);-webkit-transform:translateZ(0);transform:translateZ(0);
     padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left))}
   .tabbar a,.tabbar button{flex:1 1 0;min-width:0;min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:4px 2px;border:0;border-radius:8px;background:none;color:var(--muted);font-size:11px;font-weight:700;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
   .tabbar [aria-current="page"]{color:var(--accent)}
@@ -580,12 +581,20 @@ tr.is-new td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
 .pc-page{display:grid;grid-template-columns:repeat(2,105mm);grid-auto-rows:74.25mm;width:210mm;max-width:100%;margin:0 auto 16px;background:#fff;box-shadow:var(--shadow)}
 .pc-card{border:1px dashed #bbb;display:grid;grid-template-rows:1fr 1fr;overflow:hidden;position:relative}
 .pc-card::after{content:"";position:absolute;left:8mm;right:8mm;top:50%;border-top:1px dotted #ddd}
+.pc-back,.pc-front{display:flex;min-height:0}
 .pc-back{transform:rotate(180deg)}
-.pc-face{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2mm 6mm;text-align:center;color:#33222b}
-.pc-rings{width:12mm;height:7.5mm;margin-bottom:1mm}
-.pc-name{font-size:20pt;font-weight:700;line-height:1.1;letter-spacing:-.01em;overflow-wrap:anywhere}
-.pc-table{font-size:9pt;color:#745d68;margin-top:1mm}
-@media (max-width:760px){.pc-page{grid-template-columns:1fr 1fr;width:100%}.pc-page{grid-auto-rows:auto}.pc-card{aspect-ratio:105/74.25}.pc-name{font-size:4.6vw}}
+.pc-face{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:3mm 7mm;text-align:center;color:#33222b}
+.pc-face::before,.pc-face::after{content:"";position:absolute;border:solid #c4577f;pointer-events:none}
+.pc-face::before{inset:2.5mm;border-width:.4mm}
+.pc-face::after{inset:3.6mm;border-width:.15mm}
+.pc-name{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;font-size:23pt;line-height:1.05;letter-spacing:.06em;overflow-wrap:anywhere}
+.pc-name.sm{font-size:18pt;letter-spacing:.03em}
+.pc-name.xs{font-size:14pt;letter-spacing:.02em}
+.pc-orn{width:30mm;height:4mm;margin:1.2mm 0 .6mm;flex:none}
+.pc-table{font-size:7.5pt;font-weight:600;letter-spacing:.18em;text-transform:uppercase;color:#745d68}
+@media (max-width:760px){.pc-page{grid-template-columns:1fr 1fr;width:100%}.pc-page{grid-auto-rows:auto}.pc-card{aspect-ratio:105/74.25}
+  .pc-face{padding:1.5vw 3vw}.pc-face::before{inset:1.2vw;border-width:1px}.pc-face::after{inset:1.8vw;border-width:.5px}
+  .pc-name{font-size:4.4vw}.pc-name.sm{font-size:3.6vw}.pc-name.xs{font-size:2.9vw}.pc-orn{width:14vw;height:2vw;margin:.6vw 0 .3vw}.pc-table{font-size:1.9vw}}
 /* ---------- Podklady pre sálu ---------- */
 .vs-title{font-size:20px;margin-bottom:14px}
 .vs-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin-bottom:18px}

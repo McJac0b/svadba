@@ -505,8 +505,9 @@ function renderNav() {
   const counts = { checklist: s.total - s.done, hostia: s.invited - s.no };
   // mobil: spodná lišta (ostatné sekcie sú v „Viac“)
   const inMore = !MOBILE_TABS.some(m => m[0] === t);
-  $("tabbar").innerHTML = MOBILE_TABS.map(([k, l, i]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`).join("")
+  const bar = MOBILE_TABS.map(([k, l, i]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`).join("")
     + `<button type="button" data-act="more" aria-haspopup="dialog" ${inMore ? 'aria-current="page"' : ""}>${ICON.more}<span>Viac</span></button>`;
+  if (renderNav.bar !== bar) { $("tabbar").innerHTML = bar; renderNav.bar = bar; }  // bez zbytočného prekreslenia (iPhone lištu inak na chvíľu skryje)
   $("nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</a>`).join("");
 }
 function moreMenu() {
@@ -1017,8 +1018,9 @@ function vSeating() {
 function vPlaceCards() {
   const people = attending().map(x => ({ ...x, t: seatTable(x.p.seat) }))
     .sort((a, b) => (a.t ? S.seatTables.indexOf(a.t) : 1e9) - (b.t ? S.seatTables.indexOf(b.t) : 1e9) || personFullName(a.g, a.p, a.i).localeCompare(personFullName(b.g, b.p, b.i), "sk"));
-  const rings = `<svg class="pc-rings" viewBox="0 0 64 40" aria-hidden="true"><circle cx="24" cy="20" r="14" fill="none" stroke="#c4577f" stroke-width="3"/><circle cx="40" cy="20" r="14" fill="none" stroke="#4f8fc0" stroke-width="3"/></svg>`;
-  const face = x => `<div class="pc-face">${rings}<div class="pc-name">${esc(personName(x.g, x.p, x.i))}</div>${x.t ? `<div class="pc-table">${esc(x.t.name)}</div>` : ""}</div>`;
+  const orn = `<svg class="pc-orn" viewBox="0 0 120 16" aria-hidden="true"><path d="M2 8H46M74 8H118" stroke="#c4577f" stroke-width="1"/><path d="M60 2c-5 0-8 3-8 6s3 6 8 6 8-3 8-6-3-6-8-6z" fill="none" stroke="#c4577f" stroke-width="1"/><circle cx="60" cy="8" r="1.6" fill="#c4577f"/><circle cx="49" cy="8" r="1" fill="#c4577f"/><circle cx="71" cy="8" r="1" fill="#c4577f"/></svg>`;
+  const size = n => n.length > 22 ? " xs" : n.length > 15 ? " sm" : "";  // dlhé mená menším písmom, aby sa zmestili na riadok
+  const face = x => { const n = personName(x.g, x.p, x.i); return `<div class="pc-face"><div class="pc-name${size(n)}">${esc(n)}</div>${orn}${x.t ? `<div class="pc-table">${esc(x.t.name)}</div>` : ""}</div>`; };
   const pages = []; for (let i = 0; i < people.length; i += 8) pages.push(people.slice(i, i + 8));
   return `<div class="page-head no-print"><div><h2>Menovky</h2><p>${people.length} ${plural(people.length, "menovka", "menovky", "menoviek")} (8 na stranu A4). Vystrihnite po prerušovaných čiarach a preložte v strede, meno je na oboch stranách. Kto nepríde, menovku nemá.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#stoly">Späť</a><button class="btn primary" type="button" data-act="printSeating" ${people.length ? "" : "disabled"}>Tlačiť</button></div></div>
