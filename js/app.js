@@ -473,7 +473,7 @@ function vOverview() {
       <div class="weeknav"><button class="btn sm icon" type="button" data-act="week" data-v="-1" aria-label="Predchádzajúci týždeň">‹</button>
         <div class="wk" aria-live="polite"><b>${ui.week === 0 ? "Tento týždeň" : ui.week === 1 ? "Budúci týždeň" : ui.week === -1 ? "Minulý týždeň" : "Týždeň"}</b> <span>${esc(weekTitle(wkSt))}</span></div>
         <button class="btn sm icon" type="button" data-act="week" data-v="1" aria-label="Ďalší týždeň">›</button>${ui.week ? `<button class="btn sm ghost" type="button" data-act="week" data-v="0">Dnes</button>` : ""}</div>
-      <div class="list">${planPending() ? `<div class="empty">Rozplánujte si prípravy po týždňoch, od pondelka do nedele.<br><button class="btn primary" type="button" data-act="applyPlan">Naplánovať po týždňoch</button></div>` : ""}${weekTasks.map(t => taskRow(t, { showSection: true })).join("")}${!weekTasks.length && !planPending() ? `<div class="empty">${ui.week === 0 ? "Na tento týždeň nie je nič nesplnené." : "Na tento týždeň nie je nič naplánované."}${!W ? `<br><button class="btn" data-act="settings" type="button">Nastaviť dátum svadby</button>` : ""}</div>` : ""}</div>
+      ${ui.week === 0 ? lateBar() : ""}<div class="list">${planPending() ? `<div class="empty">Rozplánujte si prípravy po týždňoch, od pondelka do nedele.<br><button class="btn primary" type="button" data-act="applyPlan">Naplánovať po týždňoch</button></div>` : ""}${weekTasks.map(t => taskRow(t, { showSection: true })).join("")}${!weekTasks.length && !planPending() ? `<div class="empty">${ui.week === 0 ? "Na tento týždeň nie je nič nesplnené." : "Na tento týždeň nie je nič naplánované."}${!W ? `<br><button class="btn" data-act="settings" type="button">Nastaviť dátum svadby</button>` : ""}</div>` : ""}</div>
     </div>
     <div class="stack">
       <div><div class="sec-title"><h2>Najbližšie platby</h2><a href="#rozpocet" class="small">Rozpočet →</a></div>
@@ -553,26 +553,41 @@ function vChecklist() {
         <select class="input" id="ownerSel" data-act="owner" aria-label="Kto">${opt([["all", "Ženích aj nevesta"], ["A", "Ženích – " + nameA()], ["B", "Nevesta – " + nameB()], ["AB", "Spoločné"]], ui.owner)}</select></div>
         <div class="seg" role="group" aria-label="Zoskupenie"><button type="button" data-act="taskGroup" data-v="sections" aria-pressed="${ui.taskGroup === "sections"}">Podľa sekcií</button><button type="button" data-act="taskGroup" data-v="time" aria-pressed="${ui.taskGroup === "time"}">Podľa času</button><button type="button" data-act="taskGroup" data-v="weeks" aria-pressed="${ui.taskGroup === "weeks"}">Po týždňoch</button></div>
       </div>
-      ${body}
+      ${ui.taskFilter === "late" ? lateBar() : ""}${body}
     </div></div>`;
 }
 
 /* Týždenný plán (js/plan.js): úlohám zo šablóny dá termín týždňa a doplní nové kroky.
    Nové úlohy majú pevné id, takže pridanie u oboch partnerov naraz nevytvorí duplicity. */
+// fáza checklistu podľa termínu (bez dátumu svadby sa počíta k polovici septembra 2027)
+function phaseOf(d) {
+  const W = wDate() || new Date(2027, 8, 15);
+  for (const p of PHASES) {
+    if (p.m === undefined && p.d === undefined) continue;
+    const b = p.m !== undefined ? new Date(W.getFullYear(), W.getMonth() + p.m, W.getDate()) : new Date(W.getFullYear(), W.getMonth(), W.getDate() + p.d);
+    if (d <= b) return p.key;
+  }
+  return "po";
+}
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// nesplnené úlohy z minulých týždňov → nedeľa tohto týždňa
+const lateTasks = () => { const mon = weekStart(today()); return S.tasks.filter(t => !t.done && effDue(t) && effDue(t) < mon); };
+function moveLate() {
+  const list = lateTasks(); if (!list.length) return;
+  const mon = weekStart(today());
+  let end = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  const W = wDate(); if (W && end >= W) end = new Date(W.getFullYear(), W.getMonth(), W.getDate() - 1);
+  if (!confirm(`Presunúť ${list.length} ${plural(list.length, "nesplnenú úlohu", "nesplnené úlohy", "nesplnených úloh")} z minulých týždňov na tento týždeň (termín ${fmtD(end)})?`)) return;
+  list.forEach(t => { t.due = iso(end); t.phase = phaseOf(end); });
+  save(); render();
+  toast(`Presunuté na tento týždeň: ${list.length} ${plural(list.length, "úloha", "úlohy", "úloh")}`);
+}
+const lateBar = () => { const n = lateTasks().length; return n ? `<div class="late-bar"><span><b>${n}</b> ${plural(n, "nesplnená úloha", "nesplnené úlohy", "nesplnených úloh")} z minulých týždňov</span><button class="btn sm" type="button" data-act="moveLate">Presunúť na tento týždeň</button></div>` : ""; };
 const planPending = () => !!window.WEEKLY_PLAN && num(S.settings.weeklyPlan) < window.WEEKLY_PLAN.version;
 function applyWeeklyPlan() {
   const P = window.WEEKLY_PLAN;
   if (!P || !confirm("Pridať týždenný plán?\n\nÚlohy zo šablóny dostanú termín konkrétneho týždňa a pribudnú podrobné kroky. Úlohy, ktoré sú hotové, majú vlastný termín alebo ste ich premenovali, ostanú bez zmeny.")) return;
-  const W = wDate() || new Date(2027, 8, 15); // bez dátumu svadby sa fáza počíta k polovici septembra
-  const phaseOf = d => {
-    for (const p of PHASES) {
-      if (p.m === undefined && p.d === undefined) continue;
-      const b = p.m !== undefined ? new Date(W.getFullYear(), W.getMonth() + p.m, W.getDate()) : new Date(W.getFullYear(), W.getMonth(), W.getDate() + p.d);
-      if (d <= b) return p.key;
-    }
-    return "po";
-  };
-  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const W = wDate() || new Date(2027, 8, 15);
   let dated = 0, added = 0, kept = 0, order = Date.now();
   P.items.forEach(it => {
     const [y, m, d] = it.w.split("-").map(Number);
@@ -1371,6 +1386,7 @@ document.addEventListener("click", ev => {
     case "taskFilter": ui.taskFilter = el.dataset.v; render(); break;
     case "taskGroup": ui.taskGroup = el.dataset.v; render(); break;
     case "applyPlan": applyWeeklyPlan(); break;
+    case "moveLate": moveLate(); break;
     case "week": ui.week = el.dataset.v === "0" ? 0 : ui.week + Number(el.dataset.v); render(); break;
     case "ics": exportIcs(); break;
     case "addTask": taskForm(null); break;

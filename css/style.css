@@ -447,3 +447,7 @@ html{background:var(--bg)}
 .star.on{color:var(--accent)}
 .star:hover{color:var(--accent-hover)}
 .of-foot{display:flex;gap:8px;align-items:center;margin-top:auto;padding-top:6px;flex-wrap:wrap}
+
+/* nesplnené úlohy z minulých týždňov */
+.late-bar{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;background:var(--crit-soft);color:var(--ink);border-radius:var(--radius);padding:10px 12px 10px 16px;margin-bottom:10px;font-size:14px}
+.late-bar b{font-weight:800}
