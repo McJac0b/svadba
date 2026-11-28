@@ -78,3 +78,21 @@ self.addEventListener("fetch", ev => {
   }
   // všetko ostatné (Supabase, …) ide priamo do siete
 });
+
+// ---------- upozornenia (funkcia „notify“ v Supabase) ----------
+self.addEventListener("push", ev => {
+  let m = {};
+  try { m = ev.data ? ev.data.json() : {}; } catch (e) { m = { body: ev.data ? ev.data.text() : "" }; }
+  ev.waitUntil(self.registration.showNotification(m.title || "Svadobný plánovač", {
+    body: m.body || "", icon: "icons/icon-192.png", badge: "icons/icon-192.png", tag: m.tag || undefined, lang: "sk", data: { url: m.url || "./" }
+  }));
+});
+self.addEventListener("notificationclick", ev => {
+  ev.notification.close();
+  const url = new URL((ev.notification.data && ev.notification.data.url) || "./", self.registration.scope).href;
+  ev.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const w of wins) if (w.url.startsWith(self.registration.scope)) { await w.focus(); if ("navigate" in w) await w.navigate(url).catch(() => { }); return; }
+    await self.clients.openWindow(url);
+  })());
+});

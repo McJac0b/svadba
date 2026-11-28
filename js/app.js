@@ -264,7 +264,7 @@ async function push() {
   try {
     const { data: rows, error } = await sync.client.from("planner").update({ data, version: sync.version + 1, updated_at: new Date().toISOString() }).eq("id", ROW).eq("version", sync.version).select("version");
     if (error) throw error;
-    if (rows.length) { storeBase(rows[0].version, data); if (!sync.dirty) setStatus("ok"); }
+    if (rows.length) { storeBase(rows[0].version, data); if (!sync.dirty) setStatus("ok"); notifyChangeSoon(); }
     else await pull(); // partner uložil skôr – zlúčiť a skúsiť znova
   } catch (e) {
     sync.dirty = true; setStatus("offline");
@@ -332,6 +332,7 @@ async function startSync(cfg) {
     sync.client = client;
     if (!same(S, sync.base)) queuePush(); else setStatus("ok");
     render();
+    syncPushDevice();
     client.channel("planner").on("postgres_changes", { event: "UPDATE", schema: "public", table: "planner", filter: `id=eq.${ROW}` },
       p => { if (p.new && p.new.version !== sync.version && !sync.pushing) pull(); }).subscribe();
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pull(); });
@@ -1502,11 +1503,80 @@ function settingsForm() {
       { k: "nameA", label: "Ženích", req: true }, { k: "nameB", label: "Nevesta", req: true },
       { k: "date", label: "Dátum svadby", type: "date" }, { k: "time", label: "Čas obradu", type: "time" },
       { k: "ceremony", label: "Obrad", ph: "napr. Kostol sv. Anny" }, { k: "venue", label: "Hostina", ph: "napr. Penzión pod hájom" },
-      { k: "budget", label: "Celkový rozpočet €", type: "number", full: true }
+      { k: "budget", label: "Celkový rozpočet €", type: "number", full: true },
+      { k: "_notif", type: "custom", full: true, render: () => `<div class="files-l">Upozornenia na tomto zariadení</div><div id="notifBox" class="notif"><span class="small muted">Načítavam…</span></div>`, read: () => ({}) }
     ],
     onSave: v => { S.settings = { ...S.settings, ...v }; }
   });
+  refreshNotif();
 }
+
+/* ---------- Upozornenia na telefón (Web Push, funkcia „notify“, supabase/notify.sql) ----------
+   Odber je na zariadenie: tabuľka push_subs (endpoint, kľúče, kto, časové pásmo, druhy upozornení). */
+const VAPID_PUBLIC = "BKT1rgPJqdXVPgVxtqO4srEr7UU_-k-gCMcfUHwF9xxMFkXRFalcirclrP7ZA_B6p-tPCwTOfgJeHXuX1d1jbwM";
+const NOTIF_KINDS = [["weekly", "Súhrn týždňa (pondelok 8:00)"], ["pay", "Platby 3 dni vopred (8:00)"], ["changes", "Zmeny od partnera (najviac raz za hodinu)"]];
+const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const keyBytes = k => Uint8Array.from(atob(k.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((k.length + 3) % 4)), c => c.charCodeAt(0));
+async function pushSub() { try { const r = await navigator.serviceWorker.getRegistration(); return r ? await r.pushManager.getSubscription() : null; } catch (e) { return null; } }
+async function refreshNotif() {
+  const box = $("notifBox"); if (!box) return;
+  const set = html => { const b = $("notifBox"); if (b) b.innerHTML = html; };
+  if (!pushOk()) {
+    set(`<p class="small muted">${isIOS() ? "Na iPhone fungujú upozornenia len v plánovači pridanom na plochu: v Safari Zdieľať → Pridať na plochu, potom ho otvorte z plochy (iOS 16.4 alebo novší)." : "Tento prehliadač upozornenia nepodporuje."}</p>`); return;
+  }
+  if (!me()) { set(`<p class="small muted">Najprv vyberte, kto používa toto zariadenie.</p><button class="btn sm" type="button" data-act="askWho">Vybrať</button>`); return; }
+  if (Notification.permission === "denied") { set(`<p class="small muted">Upozornenia sú pre plánovač v telefóne zakázané. Povoľte ich v nastaveniach telefónu (Upozornenia → Svadba) a otvorte Nastavenia znova.</p>`); return; }
+  if (!sync.client) { set(`<p class="small muted">Upozornenia sa dajú nastaviť len s pripojením k spoločnej databáze.</p>`); return; }
+  const sub = await pushSub();
+  if (!sub) { set(`<p class="small muted" style="margin:0 0 8px">Pondelňajší súhrn úloh, pripomienky platieb a zmeny od partnera priamo na tento telefón.</p><button class="btn sm primary" type="button" data-act="notifOn">Zapnúť upozornenia</button>`); return; }
+  const { data } = await sync.client.from("push_subs").select("prefs").eq("endpoint", sub.endpoint).maybeSingle();
+  if (!data) { await saveSub(sub); }
+  const prefs = { weekly: true, pay: true, changes: true, ...((data && data.prefs) || {}) };
+  set(`<div class="notif-on">${NOTIF_KINDS.map(([k, l]) => `<label class="cb"><span class="check"><input type="checkbox" data-notif="${k}" ${prefs[k] ? "checked" : ""}></span>${l}</label>`).join("")}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" type="button" data-act="notifTest">Poslať skúšobné</button><button class="btn sm ghost danger" type="button" data-act="notifOff">Vypnúť na tomto zariadení</button></div>`);
+}
+async function saveSub(sub, extra) {
+  const j = sub.toJSON();
+  const row = { endpoint: sub.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, who: me(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Bratislava", ...(extra || {}) };
+  const { error } = await sync.client.from("push_subs").upsert(row, { onConflict: "endpoint" });
+  return !error;
+}
+async function notifOn() {
+  const box = $("notifBox"); if (box) box.innerHTML = `<span class="small muted">Zapínam upozornenia…</span>`;
+  let perm;
+  try { perm = await Notification.requestPermission(); } catch (e) { perm = "denied"; }
+  if (perm !== "granted") { toast("Bez povolenia upozornení to nepôjde."); refreshNotif(); return; }
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC) });
+    if (!(await saveSub(sub, { prefs: { weekly: true, pay: true, changes: true }, last_change_at: Date.now() }))) throw new Error("save");
+    toast("Upozornenia sú zapnuté");
+  } catch (e) { toast("Upozornenia sa nepodarilo zapnúť. Skúste znova."); }
+  refreshNotif();
+}
+async function notifOff() {
+  const sub = await pushSub();
+  if (sub) { if (sync.client) await sync.client.from("push_subs").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe().catch(() => { }); }
+  toast("Upozornenia sú na tomto zariadení vypnuté"); refreshNotif();
+}
+async function notifTest() {
+  const sub = await pushSub(); if (!sub || !sync.client) return;
+  const { error } = await sync.client.functions.invoke("notify", { body: { mode: "test", endpoint: sub.endpoint } });
+  toast(error ? "Skúšobné upozornenie sa nepodarilo poslať. Je nasadená funkcia notify?" : "Skúšobné upozornenie odoslané");
+}
+async function notifPref(k, on) {
+  const sub = await pushSub(); if (!sub || !sync.client) return;
+  const { data } = await sync.client.from("push_subs").select("prefs").eq("endpoint", sub.endpoint).maybeSingle();
+  const prefs = { weekly: true, pay: true, changes: true, ...((data && data.prefs) || {}), [k]: on };
+  const { error } = await sync.client.from("push_subs").update({ prefs }).eq("endpoint", sub.endpoint);
+  if (error) toast("Nastavenie sa nepodarilo uložiť.");
+}
+// pri spustení: časové pásmo a osoba zariadenia (napr. po presune do zahraničia)
+async function syncPushDevice() { if (!pushOk() || !me() || !sync.client || Notification.permission !== "granted") return; const sub = await pushSub(); if (sub) saveSub(sub); }
+// po uložení zmien dať vedieť funkcii (zmeny od partnera); odloží sa o minútu, aby sa zmeny zhrnuli
+let notifyTimer;
+function notifyChangeSoon() { clearTimeout(notifyTimer); notifyTimer = setTimeout(() => { if (sync.client) sync.client.functions.invoke("notify", { body: { mode: "change" } }).catch(() => { }); }, 60000); }
 function dataMenu() {
   openForm({
     title: "Záloha a prenos dát", fields: [],
@@ -1700,6 +1770,9 @@ document.addEventListener("click", ev => {
     case "editSeatTable": seatTableForm(seatTable(id)); break;
     case "printSeating": window.print(); break;
     case "openFile": openFile(el.dataset.path); break;
+    case "notifOn": notifOn(); break;
+    case "notifOff": notifOff(); break;
+    case "notifTest": notifTest(); break;
     case "delFile": delFile(el.dataset.col, id, el.dataset.f); break;
     case "setMe": { try { localStorage.setItem(ME_KEY, el.dataset.v); if (!seenAt()) setSeen(); } catch (e) { } closeModal(); render(); toast(`Toto zariadenie patrí: ${el.dataset.v === "A" ? nameA() : nameB()}`); break; }
     case "seenChanges": setSeen(); render(); break;
@@ -1768,6 +1841,7 @@ document.addEventListener("submit", ev => {
 
 document.addEventListener("change", ev => {
   const el = ev.target;
+  if (el.dataset && el.dataset.notif) { notifPref(el.dataset.notif, el.checked); return; }
   if (el.dataset && el.dataset.upload) { const files = [...el.files]; el.value = ""; if (files.length) uploadFiles(el.dataset.upload, el.dataset.id, files); return; }
   if (el.id === "importFile") { if (el.files[0]) importJson(el.files[0]); el.value = ""; return; }
   const d = el.dataset || {};

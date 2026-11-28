@@ -535,3 +535,8 @@ tr.is-new td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
   .pr-alpha{border-collapse:collapse;width:100%;font-size:12px;columns:2}
   .pr-alpha td{border-bottom:1px solid #ddd;padding:3px 6px}
 }
+
+/* ---------- Upozornenia ---------- */
+.notif{margin-top:6px}
+.notif-on{display:grid;gap:6px}
+.notif-on .cb{display:flex;gap:8px;align-items:center;font-size:14px}

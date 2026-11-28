@@ -67,6 +67,8 @@ Aby ste plánovač upravovali dvaja z rôznych zariadení, dáta sa ukladajú do
 7. **Project Settings → API Keys**: skopírujte **Project URL** a kľúč **anon public** (záložka *Legacy API keys*), prípadne **publishable** kľúč. Otvorte lokálne `tools/nastav-kod.html`, vyplňte ich, kliknite **Vygenerovať** a výsledkom nahraďte `js/lock-config.js`.
 8. Otvorte stránku **najprv na zariadení, kde máte doterajšie dáta**: tie sa nahrajú do databázy. Na ďalšom zariadení potvrďte **OK = použiť dáta zo spoločnej databázy**.
 
+**Upozornenia na telefón** (súhrn týždňa v pondelok 8:00, platby 3 dni vopred, zmeny od partnera): v **Database → Extensions** zapnite `pg_cron` a `pg_net`; nasaďte funkciu `notify` (obsah `supabase/functions/notify/index.ts`, **Verify JWT** vypnuté); do **Secrets** pridajte `VAPID_PUBLIC`, `VAPID_PRIVATE` a `CRON_SECRET`; spustite `supabase/notify.sql` (s doplneným `CRON_SECRET`). Na telefóne potom **Nastavenia → Zapnúť upozornenia** (na iPhone len v plánovači pridanom na plochu). Verejný kľúč `VAPID_PUBLIC` je aj v `js/app.js`.
+
 **Zmena kódu:** v Supabase zmeňte secret `UNLOCK_PIN`. Zapamätané zariadenia ostanú odomknuté.
 
 **Zmena hesla spoločného účtu a odhlásenie všetkých zariadení** (SQL Editor, doplňte e-mail a nové heslo, potom ho zmeňte aj v secrete `PLANNER_PASSWORD`):
@@ -91,6 +93,8 @@ supabase/schema.sql – tabuľka a prístupové pravidlá pre spoločnú databá
 supabase/unlock.sql – počítadlo pokusov o odomknutie
 supabase/history.sql – história verzií a obnovenie staršieho stavu
 supabase/storage.sql – úložisko príloh (fotky a PDF)
+supabase/notify.sql – zariadenia s upozorneniami a hodinové spúšťanie
+supabase/functions/notify/index.ts – upozornenia na telefón (Edge Function)
 supabase/functions/unlock/index.ts – overenie kódu (Edge Function)
 sw.js             – offline režim
 css/style.css     – vzhľad (farby sú premenné v :root na začiatku súboru)
