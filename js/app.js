@@ -204,12 +204,16 @@ async function startSync(cfg) {
   if (!navigator.onLine) { retryOnline(); return; }
   setStatus("connecting");
   try {
-    const client = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, storageKey: "svadba-sb-auth" } });
-    const { data: { session } } = await client.auth.getSession();
-    if (!session) {
-      const { error } = await client.auth.signInWithPassword({ email: cfg.email, password: cfg.password });
-      if (error) { if (!navigator.onLine || /fetch|network/i.test(error.message)) retryOnline(); else setStatus("error", "Prihlásenie do spoločnej databázy zlyhalo: " + error.message); return; }
+    // prihlásenie vydáva funkcia „unlock“ pri zadaní kódu; potom ho supabase-js drží a obnovuje sám
+    const client = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, storageKey: "svadba-sb-auth", storage: cfg.persist === false ? sessionStorage : localStorage } });
+    if (cfg.session) {
+      const { error } = await client.auth.setSession(cfg.session);
+      if (error) throw error;
+      cfg.session = null;
     }
+    const { data: { session }, error: sErr } = await client.auth.getSession();
+    if (sErr) throw sErr; // napr. výpadok siete pri obnove prihlásenia → skúsi sa znova, neodhlasuje
+    if (!session) { window.lockPlanner(); return; } // prihlásenie vypršalo alebo bolo zrušené → zadať kód znova
     loadBase();
     const { data: row, error } = await client.from("planner").select("data, version").eq("id", ROW).maybeSingle();
     if (error) throw error;

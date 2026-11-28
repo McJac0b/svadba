@@ -4,56 +4,38 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>Nastavenie kódu</title>
+<title>Nastavenie plánovača</title>
 <style>
   body{font:15px/1.5 system-ui,sans-serif;background:#fbf2f5;color:#33222b;max-width:640px;margin:40px auto;padding:0 18px}
   h1{font-weight:700}
-  h2{font-size:18px;margin:28px 0 0}
   label{display:block;margin:12px 0 4px;font-weight:600;font-size:14px}
   input{width:100%;padding:9px 11px;border:1px solid #f0dce3;border-radius:8px;font:inherit;background:#fffcfd;box-sizing:border-box}
   button{margin-top:16px;padding:10px 16px;border:0;border-radius:8px;background:#b5476f;color:#fff;font-weight:700;cursor:pointer}
-  textarea{width:100%;min-height:150px;margin-top:14px;font:12px/1.4 ui-monospace,monospace;border:1px solid #f0dce3;border-radius:8px;padding:10px;box-sizing:border-box}
+  textarea{width:100%;min-height:110px;margin-top:14px;font:12px/1.4 ui-monospace,monospace;border:1px solid #f0dce3;border-radius:8px;padding:10px;box-sizing:border-box}
   .note{background:#f7e8ee;border-radius:8px;padding:10px 12px;font-size:14px}
   .err{color:#b9443a}
 </style>
 </head>
 <body>
-<h1>Nastavenie kódu plánovača</h1>
-<p class="note">Túto stránku si otvorte lokálne (dvojklik na súbor alebo cez <code>python3 -m http.server</code>). Kód sa nikam neposiela, všetko sa počíta vo vašom prehliadači.</p>
-<label for="pin">Nový 8-miestny kód (iba číslice)</label>
-<input id="pin" inputmode="numeric" maxlength="8" autocomplete="off">
-<label for="a">Meno ženícha</label><input id="a" placeholder="meno">
-<label for="b">Meno nevesty</label><input id="b" placeholder="meno">
-<h2>Spoločná databáza (Supabase) – nepovinné</h2>
-<p class="note">Vyplňte, ak chcete plánovač upravovať dvaja z rôznych zariadení. Údaje sa zašifrujú kódom, takže vo verejnom kóde na GitHube nebudú čitateľné. Postup je v README v časti „Spoločná databáza“.</p>
+<h1>Nastavenie plánovača</h1>
+<p class="note">Vytvorí obsah súboru <code>js/lock-config.js</code>. Sú v ňom len verejné údaje projektu Supabase (adresa a verejný kľúč). Kód, mená a heslo spoločného účtu sa zadávajú ako tajné premenné funkcie <b>unlock</b> v Supabase, postup je v README v časti „Zámok s kódom“.</p>
 <label for="sbUrl">Project URL</label><input id="sbUrl" placeholder="https://xxxx.supabase.co" autocomplete="off">
 <label for="sbKey">API kľúč (anon public alebo publishable)</label><input id="sbKey" autocomplete="off">
-<label for="sbEmail">E-mail spoločného používateľa</label><input id="sbEmail" type="email" autocomplete="off">
-<label for="sbPass">Heslo spoločného používateľa</label><input id="sbPass" type="password" autocomplete="new-password">
 <button id="go" type="button">Vygenerovať</button>
 <p id="msg"></p>
 <textarea id="out" readonly placeholder="Tu sa objaví obsah pre js/lock-config.js"></textarea>
 <p>Celý text skopírujte a nahraďte ním obsah súboru <code>js/lock-config.js</code>. Potom zmeny nahrajte na GitHub.</p>
 <script>
-const enc = u => btoa(String.fromCharCode(...u));
-document.getElementById("go").onclick = async () => {
-  const pin = document.getElementById("pin").value.trim(), msg = document.getElementById("msg");
-  if (!/^\d{8}$/.test(pin)) { msg.className = "err"; msg.textContent = "Kód musí mať presne 8 číslic."; return; }
-  if (/^(\d)\1{7}$/.test(pin) || pin === "12345678" || pin === "87654321") { msg.className = "err"; msg.textContent = "Zvoľte menej predvídateľný kód."; return; }
-  const secret = { nameA: document.getElementById("a").value.trim(), nameB: document.getElementById("b").value.trim() };
-  if (!secret.nameA || !secret.nameB) { msg.className = "err"; msg.textContent = "Vyplňte obe mená."; return; }
-  const val = id => document.getElementById(id).value.trim();
-  const sb = { url: val("sbUrl").replace(/\/+$/, ""), key: val("sbKey"), email: val("sbEmail"), password: document.getElementById("sbPass").value };
-  const filled = Object.values(sb).filter(Boolean).length;
-  if (filled && filled < 4) { msg.className = "err"; msg.textContent = "Pre spoločnú databázu vyplňte všetky štyri polia (alebo žiadne)."; return; }
-  if (filled && !/^https:\/\/[^/]+$/.test(sb.url)) { msg.className = "err"; msg.textContent = "Project URL má tvar https://xxxx.supabase.co"; return; }
-  if (filled) secret.sb = sb;
-  const iter = 250000, salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
-  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: iter, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(secret))));
-  document.getElementById("out").value = `/* Vygenerované nástrojom tools/nastav-kod.html. Obsahuje zašifrované údaje, nie samotný kód. */\nwindow.LOCK = ${JSON.stringify({ v: 1, iter, salt: enc(salt), iv: enc(iv), ct: enc(ct) }, null, 2)};\n`;
-  msg.className = ""; msg.textContent = "Hotovo. Kód si zapamätajte – nedá sa z tohto súboru zistiť.";
+document.getElementById("go").onclick = () => {
+  const msg = document.getElementById("msg");
+  const url = document.getElementById("sbUrl").value.trim().replace(/\/+$/, ""), key = document.getElementById("sbKey").value.trim();
+  if (!/^https:\/\/[^/]+$/.test(url)) { msg.className = "err"; msg.textContent = "Project URL má tvar https://xxxx.supabase.co"; return; }
+  if (!key) { msg.className = "err"; msg.textContent = "Vyplňte API kľúč."; return; }
+  if (/^sb_secret_|service_role/.test(key) || (key.split(".").length === 3 && /service_role/.test(atob(key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))))) {
+    msg.className = "err"; msg.textContent = "Toto je tajný kľúč (service role / secret). Na web patrí iba verejný kľúč anon alebo publishable."; return;
+  }
+  document.getElementById("out").value = `/* Vygenerované nástrojom tools/nastav-kod.html. Len verejné údaje projektu Supabase. */\nwindow.LOCK = ${JSON.stringify({ url, key }, null, 2)};\n`;
+  msg.className = ""; msg.textContent = "Hotovo.";
 };
 </script>
 </body>

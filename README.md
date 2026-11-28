@@ -33,18 +33,14 @@ Lokálne stačí otvoriť `index.html` v prehliadači (alebo `python3 -m http.se
 
 ## Zámok s kódom
 
-Pri otvorení stránky sa zobrazí políčko na **8-miestny kód** (na mobile s číselnou klávesnicou). Predvolený kód je **12345678**. **Pred nahraním na GitHub si ho zmeňte:**
-
-1. Otvorte lokálne `tools/nastav-kod.html` (dvojklik alebo cez `python3 -m http.server`).
-2. Zadajte nový kód a mená, kliknite **Vygenerovať**.
-3. Vygenerovaný text vložte namiesto obsahu `js/lock-config.js` a nahrajte na GitHub.
+Pri otvorení stránky sa zobrazí políčko na **8-miestny kód** (na mobile s číselnou klávesnicou).
 
 Ako to funguje:
-- Mená nie sú vo verejnom kóde čitateľné. V `js/lock-config.js` sú zašifrované (AES-GCM, kľúč z kódu cez PBKDF2) a kód samotný nie je uložený nikde.
+- Kód overuje funkcia **unlock** v Supabase. Pri správnom kóde prihlási spoločný účet a vráti mená. Kód, mená ani heslo k databáze nie sú na webe ani na GitHube, sú len v tajných premenných funkcie.
+- Počet pokusov je obmedzený: 5 nesprávnych z jednej adresy za 15 minút a 30 nesprávnych spolu za hodinu. Potom treba počkať. Zapamätané zariadenia to neovplyvní.
+- V `js/lock-config.js` je len adresa projektu a verejný kľúč (anon / publishable). Ten je verejný z princípu, dáta chránia pravidlá v databáze.
+- Po odomknutí si zariadenie odomknutie pamätá (dá sa vypnúť pri zadávaní kódu) a funguje aj bez internetu. Nové zariadenie potrebuje internet. **Zamknúť** (dole na stránke alebo v menu Viac) ho odhlási.
 - `robots.txt` a `noindex` hovoria vyhľadávačom, aby stránku neindexovali.
-- Po odomknutí si zariadenie odomknutie pamätá (dá sa vypnúť pri zadávaní kódu). Tlačidlo **Zamknúť** dole na stránke ho zruší.
-- Po 5 nesprávnych pokusoch nasleduje čakanie, ktoré sa zakaždým predĺži.
-- Je to ochrana pred zvedavcami a scrapermi, nie bankové zabezpečenie. Vaše skutočné údaje (úlohy, rozpočet, hostia) aj tak nie sú na GitHube, ale iba v prehliadači.
 
 ## Kde sú dáta
 
@@ -58,27 +54,41 @@ Bez spoločnej databázy sa všetko ukladá do `localStorage` **v prehliadači, 
 
 Aby ste plánovač upravovali dvaja z rôznych zariadení, dáta sa ukladajú do jednej databázy v Supabase. Obaja len otvoríte stránku a zadáte 8-miestny kód; prihlásenie do databázy prebehne samo. Zmeny partnera sa zobrazia do pár sekúnd. Keď upravujete naraz, zmeny sa zlúčia (napr. jeden mení hostí, druhý rozpočet). Bez internetu sa ukladá do prehliadača a odošle sa po pripojení.
 
-**Jednorazové nastavenie (asi 10 minút):**
+**Jednorazové nastavenie (asi 15 minút):**
 
 1. Na [supabase.com](https://supabase.com) si založte účet a nový projekt (bezplatný plán stačí, región napr. Frankfurt). Heslo databázy si uložte, aplikácia ho nepotrebuje.
-2. **SQL Editor → New query**: vložte obsah súboru `supabase/schema.sql` a kliknite **Run**.
+2. **SQL Editor → New query**: vložte obsah súboru `supabase/schema.sql` a kliknite **Run**. To isté so súborom `supabase/unlock.sql`.
 3. **Authentication → Sign In / Providers** (alebo *Settings*): vypnite **Allow new users to sign up**.
-4. **Authentication → Users → Add user → Create new user**: zadajte e-mail a silné heslo spoločného účtu, zaškrtnite **Auto Confirm User**. Tento účet budete používať obaja (zadávať ho nebudete, zašifruje sa do kódu).
-5. **Project Settings → API Keys**: skopírujte **Project URL** a kľúč **anon public** (záložka *Legacy API keys*), prípadne **publishable** kľúč.
-6. Otvorte lokálne `tools/nastav-kod.html`, zadajte svoj 8-miestny kód, mená a vyplňte časť *Spoločná databáza* (URL, kľúč, e-mail a heslo z bodu 4). Kliknite **Vygenerovať** a výsledkom nahraďte `js/lock-config.js`. Nahrajte na GitHub.
-7. Otvorte stránku **najprv na zariadení, kde máte doterajšie dáta**: tie sa nahrajú do databázy. Na ďalšom zariadení potvrďte **OK = použiť dáta zo spoločnej databázy**.
+4. **Authentication → Users → Add user → Create new user**: zadajte e-mail a dlhé náhodné heslo spoločného účtu (napr. z generátora hesiel), zaškrtnite **Auto Confirm User**. Zadávať ho nebudete, uloží sa len do funkcie.
+5. **Edge Functions → Deploy a new function → Via Editor**: názov `unlock`, vložte obsah `supabase/functions/unlock/index.ts` a nasaďte. V nastaveniach funkcie vypnite **Verify JWT** (funkcia je verejná, chráni ju obmedzenie pokusov).
+6. **Edge Functions → Secrets**: pridajte `UNLOCK_PIN` (váš 8-miestny kód), `PLANNER_EMAIL` a `PLANNER_PASSWORD` (z bodu 4), `NAME_A` (ženích) a `NAME_B` (nevesta).
+7. **Project Settings → API Keys**: skopírujte **Project URL** a kľúč **anon public** (záložka *Legacy API keys*), prípadne **publishable** kľúč. Otvorte lokálne `tools/nastav-kod.html`, vyplňte ich, kliknite **Vygenerovať** a výsledkom nahraďte `js/lock-config.js`.
+8. Otvorte stránku **najprv na zariadení, kde máte doterajšie dáta**: tie sa nahrajú do databázy. Na ďalšom zariadení potvrďte **OK = použiť dáta zo spoločnej databázy**.
 
-Stav synchronizácie je dole na stránke. Údaje k databáze sú v `js/lock-config.js` zašifrované kódom, vo verejnom kóde nie sú čitateľné. Bezplatný projekt Supabase sa po týždni bez používania uspí; v Supabase ho jedným klikom zobudíte (dáta ostanú).
+**Zmena kódu:** v Supabase zmeňte secret `UNLOCK_PIN`. Zapamätané zariadenia ostanú odomknuté.
+
+**Zmena hesla spoločného účtu a odhlásenie všetkých zariadení** (SQL Editor, doplňte e-mail a nové heslo, potom ho zmeňte aj v secrete `PLANNER_PASSWORD`):
+
+```sql
+update auth.users set encrypted_password = extensions.crypt('NOVÉ_HESLO', extensions.gen_salt('bf')) where email = 'E-MAIL';
+delete from auth.refresh_tokens where user_id = (select id::text from auth.users where email = 'E-MAIL');
+delete from auth.sessions where user_id = (select id from auth.users where email = 'E-MAIL');
+```
+
+Stav synchronizácie je dole na stránke. Bezplatný projekt Supabase sa po týždni bez používania uspí; v Supabase ho jedným klikom zobudíte (dáta ostanú).
 
 ## Štruktúra
 
 ```
 index.html        – kostra stránky
 robots.txt        – zákaz indexovania
-js/lock-config.js – zašifrované údaje pre zámok (generuje tools/nastav-kod.html)
+js/lock-config.js – adresa projektu Supabase a verejný kľúč (generuje tools/nastav-kod.html)
 js/lock.js        – obrazovka s kódom
-tools/nastav-kod.html – nástroj na zmenu kódu a údajov k databáze (otvárajte lokálne)
+tools/nastav-kod.html – nástroj na vytvorenie js/lock-config.js (otvárajte lokálne)
 supabase/schema.sql – tabuľka a prístupové pravidlá pre spoločnú databázu
+supabase/unlock.sql – počítadlo pokusov o odomknutie
+supabase/functions/unlock/index.ts – overenie kódu (Edge Function)
+sw.js             – offline režim
 css/style.css     – vzhľad (farby sú premenné v :root na začiatku súboru)
 js/data.js        – štartovacie dáta: sekcie a úlohy checklistu, kategórie rozpočtu, program, tabuľky
 js/app.js         – celá logika aplikácie
