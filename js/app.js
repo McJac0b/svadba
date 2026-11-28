@@ -159,7 +159,7 @@ function loadBase() {
 const SYNC_TEXT = { connecting: "Pripájam sa k spoločnej databáze…", ok: "Synchronizované so spoločnou databázou ✓", saving: "Ukladám do spoločnej databázy…", offline: "Bez pripojenia – zmeny sa odošlú, keď bude internet." };
 function setStatus(st, msg) {
   sync.status = st; sync.msg = msg || SYNC_TEXT[st] || "";
-  const el = $("syncInfo"); if (el) { el.textContent = sync.msg; el.className = "sync s-" + st; }
+  const el = $("syncInfo"); if (el) { el.textContent = sync.msg; el.className = "sync s-" + st; } else if ($("foot") && $("foot").childElementCount) renderFoot();
 }
 function queuePush() { sync.dirty = true; setStatus("saving"); clearTimeout(sync.timer); sync.timer = setTimeout(push, 700); }
 async function push() {
@@ -199,13 +199,16 @@ async function pull() {
 }
 async function startSync(cfg) {
   if (!window.supabase || !cfg.url || !cfg.key) { setStatus("error", "Spoločná databáza nie je dostupná – ukladá sa len v tomto prehliadači."); return; }
+  // bez internetu pri spustení: pracuje sa lokálne a pripojí sa hneď, ako bude internet
+  const retryOnline = () => { setStatus("offline"); window.addEventListener("online", () => startSync(cfg), { once: true }); };
+  if (!navigator.onLine) { retryOnline(); return; }
   setStatus("connecting");
   try {
     const client = window.supabase.createClient(cfg.url, cfg.key, { auth: { persistSession: true, storageKey: "svadba-sb-auth" } });
     const { data: { session } } = await client.auth.getSession();
     if (!session) {
       const { error } = await client.auth.signInWithPassword({ email: cfg.email, password: cfg.password });
-      if (error) { setStatus("error", "Prihlásenie do spoločnej databázy zlyhalo: " + error.message); return; }
+      if (error) { if (!navigator.onLine || /fetch|network/i.test(error.message)) retryOnline(); else setStatus("error", "Prihlásenie do spoločnej databázy zlyhalo: " + error.message); return; }
     }
     loadBase();
     const { data: row, error } = await client.from("planner").select("data, version").eq("id", ROW).maybeSingle();
@@ -236,7 +239,9 @@ async function startSync(cfg) {
     window.addEventListener("online", () => { pull(); push(); });
     document.addEventListener("focusout", () => setTimeout(() => { if (sync.pendingRemote && !isEditing()) pull(); }, 50));
   } catch (e) {
-    if (sync.client) setStatus("offline"); else setStatus("error", "Spoločná databáza nie je dostupná – ukladá sa len v tomto prehliadači.");
+    if (sync.client) setStatus("offline");
+    else if (!navigator.onLine || /fetch|network/i.test(String(e && e.message))) retryOnline();
+    else setStatus("error", "Spoločná databáza nie je dostupná – ukladá sa len v tomto prehliadači.");
   }
 }
 
@@ -1321,6 +1326,10 @@ document.addEventListener("input", ev => {
 
 $("modalBack").addEventListener("mousedown", ev => { if (ev.target.id === "modalBack") closeModal(); });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && modalOpen) closeModal(); });
+// offline režim (sw.js); na localhost len pri testoch s ?sw
+if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b/.test(location.search))) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { }));
+}
 window.addEventListener("hashchange", () => { render(); window.scrollTo({ top: 0 }); });
 window.addEventListener("beforeunload", () => { clearTimeout(noteTimer); save(true); });
 

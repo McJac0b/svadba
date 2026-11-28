@@ -45,27 +45,26 @@
       <svg class="lock-rings" viewBox="0 0 64 40" aria-hidden="true"><circle cx="24" cy="20" r="14" fill="none" stroke="#c4577f" stroke-width="3"/><circle cx="40" cy="20" r="14" fill="none" stroke="#4f8fc0" stroke-width="3"/></svg>
       <h1 id="lockTitle">Svadobný plánovač</h1>
       <p class="lock-sub" id="lockMsg">Zadajte 8-miestny kód</p>
-      <div class="dots" id="dots" aria-hidden="true">${"<i></i>".repeat(LEN)}</div>
-      <input id="pinInput" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" maxlength="${LEN}" aria-label="Kód">
-      <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-k="${n}">${n}</button>`).join("")}<span></span><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Zmazať číslicu">⌫</button></div>
+      <form class="pin-form" id="pinForm" novalidate>
+        <input id="pinInput" class="pin-field" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" enterkeyhint="go" maxlength="${LEN}" placeholder="••••••••" aria-label="Kód" aria-describedby="lockMsg">
+        <button class="btn primary pin-go" type="submit">Odomknúť</button>
+      </form>
       <label class="remember"><input type="checkbox" id="remember" checked> Zapamätať si na tomto zariadení</label>
       ${cfg && cfg.isDefault ? `<p class="lock-warn">Používa sa predvolený kód <b>12345678</b>. Pred zverejnením si nastavte vlastný (README → Zmena kódu).</p>` : ""}
     </div>`;
   document.body.appendChild(box);
 
   const input = box.querySelector("#pinInput");
-  const dots = [...box.querySelectorAll("#dots i")];
   const msg = box.querySelector("#lockMsg");
   let pin = "", busy = false;
 
-  const draw = () => dots.forEach((d, i) => d.classList.toggle("on", i < pin.length));
-  const attempts = () => { try { return JSON.parse(localStorage.getItem(ATTEMPTS_KEY) || '{"n":0,"t":0}'); } catch (e) { return { n: 0, t: 0 }; } };
+    const attempts = () => { try { return JSON.parse(localStorage.getItem(ATTEMPTS_KEY) || '{"n":0,"t":0}'); } catch (e) { return { n: 0, t: 0 }; } };
   const setAttempts = a => { try { localStorage.setItem(ATTEMPTS_KEY, JSON.stringify(a)); } catch (e) { } };
 
   async function check() {
     const a = attempts();
     const wait = a.t - Date.now();
-    if (wait > 0) { msg.textContent = `Príliš veľa pokusov. Skúste o ${Math.ceil(wait / 1000)} s.`; pin = ""; input.value = ""; draw(); return; }
+    if (wait > 0) { msg.textContent = `Príliš veľa pokusov. Skúste o ${Math.ceil(wait / 1000)} s.`; pin = ""; input.value = ""; return; }
     busy = true; msg.textContent = "Overujem…";
     try {
       if (!cfg || !window.crypto || !crypto.subtle) throw new Error("nocrypto");
@@ -80,21 +79,13 @@
       setAttempts({ n, t: n >= 5 ? Date.now() + 30000 * Math.pow(2, n - 5) : 0 });
       msg.textContent = n >= 5 ? "Nesprávny kód. Ďalší pokus o chvíľu." : "Nesprávny kód, skúste znova.";
       box.querySelector(".lock-card").classList.remove("shake"); void box.offsetWidth; box.querySelector(".lock-card").classList.add("shake");
-      pin = ""; input.value = ""; draw(); busy = false;
+      pin = ""; input.value = ""; busy = false;
     }
   }
-  function press(k) {
-    if (busy) return;
-    if (k === "del") pin = pin.slice(0, -1);
-    else if (/^\d$/.test(k) && pin.length < LEN) pin += k;
-    input.value = pin; draw();
-    if (pin.length === LEN) check();
-  }
-  box.querySelector(".keypad").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (b) press(b.dataset.k); });
-  input.addEventListener("input", () => { if (busy) return; pin = input.value.replace(/\D/g, "").slice(0, LEN); input.value = pin; draw(); if (pin.length === LEN) check(); });
-  document.addEventListener("keydown", e => {
-    if (!document.getElementById("lock") || e.target === input) return;
-    if (/^\d$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("del");
+  input.addEventListener("input", () => { if (busy) return; pin = input.value.replace(/\D/g, "").slice(0, LEN); input.value = pin; if (pin.length === LEN) check(); });
+  box.querySelector("#pinForm").addEventListener("submit", e => {
+    e.preventDefault(); if (busy) return;
+    if (pin.length === LEN) check(); else { msg.textContent = `Kód má ${LEN} číslic.`; input.focus(); }
   });
-  if (!matchMedia("(pointer: coarse)").matches) input.focus();
+  input.focus();
 })();

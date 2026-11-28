@@ -33,7 +33,7 @@ Lokálne stačí otvoriť `index.html` v prehliadači (alebo `python3 -m http.se
 
 ## Zámok s kódom
 
-Pri otvorení stránky sa zobrazí číselník na **8-miestny kód**. Predvolený kód je **12345678**. **Pred nahraním na GitHub si ho zmeňte:**
+Pri otvorení stránky sa zobrazí políčko na **8-miestny kód** (na mobile s číselnou klávesnicou). Predvolený kód je **12345678**. **Pred nahraním na GitHub si ho zmeňte:**
 
 1. Otvorte lokálne `tools/nastav-kod.html` (dvojklik alebo cez `python3 -m http.server`).
 2. Zadajte nový kód a mená, kliknite **Vygenerovať**.
