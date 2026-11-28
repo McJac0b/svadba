@@ -469,7 +469,7 @@ function vOverview() {
       <div class="foot2">${s.wait ? `<span class="pill">Čaká na odpoveď ${s.wait}</span>` : ""}${s.invTotal ? `<span class="pill ${s.invSent === s.invTotal ? "sage" : "line"}">Rozdané pozvánky ${s.invSent}/${s.invTotal}</span>` : ""}${!S.guests.length ? `<a class="btn sm" href="#hostia">Pridať hostí</a>` : ""}</div></div>
   </section>
   <section class="cols">
-    <div><div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${open.length ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
+    <div><div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
       <div class="weeknav"><button class="btn sm icon" type="button" data-act="week" data-v="-1" aria-label="Predchádzajúci týždeň">‹</button>
         <div class="wk" aria-live="polite"><b>${ui.week === 0 ? "Tento týždeň" : ui.week === 1 ? "Budúci týždeň" : ui.week === -1 ? "Minulý týždeň" : "Týždeň"}</b> <span>${esc(weekTitle(wkSt))}</span></div>
         <button class="btn sm icon" type="button" data-act="week" data-v="1" aria-label="Ďalší týždeň">›</button>${ui.week ? `<button class="btn sm ghost" type="button" data-act="week" data-v="0">Dnes</button>` : ""}</div>
@@ -547,7 +547,7 @@ function vChecklist() {
     <div>
       <div class="page-head"><div><h2>${esc(cur ? cur.name : "Všetky úlohy")}</h2>
         <p>${wDate() ? "Termíny sa počítajú od dátumu svadby; úlohe môžete dať aj vlastný dátum." : "Zadajte dátum svadby v Nastaveniach a úlohy dostanú termíny."}</p></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">${planPending() ? `<button class="btn" type="button" data-act="applyPlan">Naplánovať po týždňoch</button>` : ""}<button class="btn" type="button" data-act="ics" ${S.tasks.some(t => !t.done && effDue(t)) ? "" : "disabled"}>Do kalendára</button><button class="btn primary" type="button" data-act="addTask">+ Nová úloha</button></div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${planPending() ? `<button class="btn" type="button" data-act="applyPlan">Naplánovať po týždňoch</button>` : ""}<button class="btn" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><button class="btn primary" type="button" data-act="addTask">+ Nová úloha</button></div></div>
       <div class="toolbar"><div class="grp">
         <div class="seg" role="group" aria-label="Stav úloh">${seg("open", "Nesplnené")}${seg("late", "Po termíne" + (late ? ` (${late})` : ""))}${seg("done", "Hotové")}${seg("all", "Všetky")}</div>
         <select class="input" id="ownerSel" data-act="owner" aria-label="Kto">${opt([["all", "Ženích aj nevesta"], ["A", "Ženích – " + nameA()], ["B", "Nevesta – " + nameB()], ["AB", "Spoločné"]], ui.owner)}</select></div>
@@ -730,7 +730,7 @@ function vBudget() {
   const payerStats = PAYERS.map(([k, l]) => ({ l, v: S.budget.filter(e => (e.payer || "my") === k).reduce((a, e) => a + cost(e), 0) })).filter(x => x.v > 0);
 
   return `<div class="page-head"><div><h2>Rozpočet</h2><p>Píšte rovno do tabuľky. Odhad nákladov sa ráta z dohodnutej ceny, a kde ešte nie je, z vášho odhadu.</p></div>
-    <div class="grp" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="addCat">+ Kategória</button><button class="btn" type="button" data-act="xlsx">Stiahnuť do Excelu</button></div></div>
+    <div class="grp" style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="addCat">+ Kategória</button><button class="btn" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><button class="btn" type="button" data-act="xlsx">Stiahnuť do Excelu</button></div></div>
   <div class="sumgrid">
     <div><div class="k">Celkový rozpočet</div><div class="v">${s.budget ? eur(s.budget) : `<button class="btn sm" data-act="settings" type="button">Nastaviť</button>`}</div></div>
     <div><div class="k">Odhad nákladov</div><div class="v">${eur(s.est)}</div></div>
@@ -1290,9 +1290,12 @@ async function exportXlsx() {
 }
 /* Apple / Google kalendár: každá nesplnená úloha s termínom je celodenná udalosť v deň termínu,
    pripomienka v pondelok o 9:00 v týždni termínu. Rovnaké UID → opätovný import udalosť aktualizuje. */
+const icsTasks = () => S.tasks.filter(t => !t.done && effDue(t)).sort((a, b) => effDue(a) - effDue(b));
+const icsPayments = () => S.budget.filter(e => left(e) > 0 && parseISO(e.due)).sort((a, b) => parseISO(a.due) - parseISO(b.due));
+const icsAny = () => icsTasks().length + icsPayments().length > 0;
 function exportIcs() {
-  const tasks = S.tasks.filter(t => !t.done && effDue(t)).sort((a, b) => effDue(a) - effDue(b));
-  if (!tasks.length) { toast("Žiadna nesplnená úloha nemá termín."); return; }
+  const tasks = icsTasks(), pays = icsPayments();
+  if (!tasks.length && !pays.length) { toast("Žiadna nesplnená úloha ani nezaplatená platba nemá termín."); return; }
   const ymd = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
   const txt = v => String(v ?? "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
   const enc = new TextEncoder();
@@ -1313,9 +1316,19 @@ function exportIcs() {
       "SUMMARY:" + txt(t.title), "DESCRIPTION:" + txt(desc), "TRANSP:TRANSPARENT",
       "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + txt(t.title), `TRIGGER:${trig > 0 ? "-" : ""}PT${Math.abs(trig)}H`, "END:VALARM", "END:VEVENT");
   });
+  // platby: celodenná udalosť v deň termínu, pripomienka 3 dni vopred o 9:00
+  pays.forEach(e => {
+    const d = parseISO(e.due), next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+    const title = `Platba: ${e.name} – ${eur(left(e))}`;
+    const desc = [e.vendor && `Dodávateľ: ${e.vendor}`, `Zostáva zaplatiť: ${eur(left(e))}`, `Kto platí: ${lbl(PAYERS, e.payer || "my")}`, e.contact && `Kontakt: ${e.contact}`, e.note].filter(Boolean).join("\n");
+    L.push("BEGIN:VEVENT", `UID:${e.id}@svadobny-planovac`, `DTSTAMP:${stampUtc}`, `DTSTART;VALUE=DATE:${ymd(d)}`, `DTEND;VALUE=DATE:${ymd(next)}`,
+      "SUMMARY:" + txt(title), "DESCRIPTION:" + txt(desc), "TRANSP:TRANSPARENT",
+      "BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:" + txt(title), "TRIGGER:-PT63H", "END:VALARM", "END:VEVENT");
+  });
   L.push("END:VCALENDAR");
-  download(`svadba-ulohy-${stamp()}.ics`, L.map(fold).join("\r\n") + "\r\n", "text/calendar;charset=utf-8");
-  toast(`Do kalendára: ${tasks.length} ${plural(tasks.length, "úloha", "úlohy", "úloh")}. Súbor otvorte v Kalendári.`);
+  download(`svadba-kalendar-${stamp()}.ics`, L.map(fold).join("\r\n") + "\r\n", "text/calendar;charset=utf-8");
+  const parts = [tasks.length && `${tasks.length} ${plural(tasks.length, "úloha", "úlohy", "úloh")}`, pays.length && `${pays.length} ${plural(pays.length, "platba", "platby", "platieb")}`].filter(Boolean);
+  toast(`Do kalendára: ${parts.join(" a ")}. Súbor otvorte v Kalendári.`);
 }
 function exportJson() { download(`svadba-zaloha-${stamp()}.json`, JSON.stringify(S, null, 2), "application/json"); toast("Záloha stiahnutá"); }
 function importJson(file) {
