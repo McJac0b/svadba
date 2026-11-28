@@ -465,6 +465,19 @@ function vChecklist() {
           <button class="btn sm ghost" type="button" data-act="editSection" data-id="${esc(sec.id)}">Upraviť sekciu</button></div></div>
         <div class="list">${items.map(t => taskRow(t)).join("") || (n ? filterEmpty : `<div class="empty">Sekcia je zatiaľ prázdna.</div>`)}${quick(sec.id)}</div></section>`;
     }).join("");
+  } else if (ui.taskGroup === "weeks") {
+    const weekOf = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - (d.getDay() + 6) % 7);
+    const thisWeek = +weekOf(today());
+    const weeks = new Map(), none = [];
+    list.forEach(t => { const d = effDue(t); if (!d) { none.push(t); return; } const k = +weekOf(d); if (!weeks.has(k)) weeks.set(k, []); weeks.get(k).push(t); });
+    const group = (title, badge, items) => `<section class="group"><div class="group-h"><h3>${esc(title)}</h3><div class="r">${badge}<span>${items.length} ${plural(items.length, "úloha", "úlohy", "úloh")}</span></div></div>
+        <div class="list">${items.map(t => taskRow(t, { showSection: ui.sec === "all" })).join("")}</div></section>`;
+    body = [...weeks.keys()].sort((a, b) => a - b).map(k => {
+      const st = new Date(k), en = new Date(st.getFullYear(), st.getMonth(), st.getDate() + 6);
+      const title = st.getFullYear() === en.getFullYear() ? `${st.getDate()}. ${st.getMonth() + 1}. – ${fmtD(en)}` : `${fmtD(st)} – ${fmtD(en)}`;
+      return group(title, k === thisWeek ? `<span class="pill sage">Tento týždeň</span>` : "", weeks.get(k).sort((a, b) => effDue(a) - effDue(b) || sortTasks(a, b)));
+    }).join("") + (none.length ? group("Bez termínu", "", none) : "");
+    if (!body) body = `<div class="list">${filterEmpty}</div>`;
   } else {
     body = PHASES.map(p => {
       const items = list.filter(t => (t.phase || "x") === p.key);
@@ -482,14 +495,54 @@ function vChecklist() {
     <div>
       <div class="page-head"><div><h2>${esc(cur ? cur.name : "Všetky úlohy")}</h2>
         <p>${wDate() ? "Termíny sa počítajú od dátumu svadby; úlohe môžete dať aj vlastný dátum." : "Zadajte dátum svadby v Nastaveniach a úlohy dostanú termíny."}</p></div>
-        <button class="btn primary" type="button" data-act="addTask">+ Nová úloha</button></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">${planPending() ? `<button class="btn" type="button" data-act="applyPlan">Naplánovať po týždňoch</button>` : ""}<button class="btn primary" type="button" data-act="addTask">+ Nová úloha</button></div></div>
       <div class="toolbar"><div class="grp">
         <div class="seg" role="group" aria-label="Stav úloh">${seg("open", "Nesplnené")}${seg("late", "Po termíne" + (late ? ` (${late})` : ""))}${seg("done", "Hotové")}${seg("all", "Všetky")}</div>
         <select class="input" id="ownerSel" data-act="owner" aria-label="Kto">${opt([["all", "Ženích aj nevesta"], ["A", "Ženích – " + nameA()], ["B", "Nevesta – " + nameB()], ["AB", "Spoločné"]], ui.owner)}</select></div>
-        <div class="seg" role="group" aria-label="Zoskupenie"><button type="button" data-act="taskGroup" data-v="sections" aria-pressed="${ui.taskGroup === "sections"}">Podľa sekcií</button><button type="button" data-act="taskGroup" data-v="time" aria-pressed="${ui.taskGroup === "time"}">Podľa času</button></div>
+        <div class="seg" role="group" aria-label="Zoskupenie"><button type="button" data-act="taskGroup" data-v="sections" aria-pressed="${ui.taskGroup === "sections"}">Podľa sekcií</button><button type="button" data-act="taskGroup" data-v="time" aria-pressed="${ui.taskGroup === "time"}">Podľa času</button><button type="button" data-act="taskGroup" data-v="weeks" aria-pressed="${ui.taskGroup === "weeks"}">Po týždňoch</button></div>
       </div>
       ${body}
     </div></div>`;
+}
+
+/* Týždenný plán (js/plan.js): úlohám zo šablóny dá termín týždňa a doplní nové kroky.
+   Nové úlohy majú pevné id, takže pridanie u oboch partnerov naraz nevytvorí duplicity. */
+const planPending = () => !!window.WEEKLY_PLAN && num(S.settings.weeklyPlan) < window.WEEKLY_PLAN.version;
+function applyWeeklyPlan() {
+  const P = window.WEEKLY_PLAN;
+  if (!P || !confirm("Pridať týždenný plán?\n\nÚlohy zo šablóny dostanú termín konkrétneho týždňa a pribudnú podrobné kroky. Úlohy, ktoré sú hotové, majú vlastný termín alebo ste ich premenovali, ostanú bez zmeny.")) return;
+  const W = wDate() || new Date(2027, 8, 15); // bez dátumu svadby sa fáza počíta k polovici septembra
+  const phaseOf = d => {
+    for (const p of PHASES) {
+      if (p.m === undefined && p.d === undefined) continue;
+      const b = p.m !== undefined ? new Date(W.getFullYear(), W.getMonth() + p.m, W.getDate()) : new Date(W.getFullYear(), W.getMonth(), W.getDate() + p.d);
+      if (d <= b) return p.key;
+    }
+    return "po";
+  };
+  const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  let dated = 0, added = 0, kept = 0, order = Date.now();
+  P.items.forEach(it => {
+    const [y, m, d] = it.w.split("-").map(Number);
+    let end = new Date(y, m - 1, d + 6); // nedeľa
+    if (wDate() && end >= wDate()) end = new Date(W.getFullYear(), W.getMonth(), W.getDate() - 1); // najneskôr deň pred svadbou
+    if (it.id) {
+      if (S.tasks.some(t => t.id === it.id)) return;
+      const sec = S.sections.some(x => x.id === it.s) ? it.s : (S.sections[0] || {}).id;
+      S.tasks.push({ id: it.id, sectionId: sec, title: it.t, phase: phaseOf(end), owner: it.o || "AB", note: it.n || "", due: iso(end), done: false, order: ++order });
+      added++;
+    } else {
+      const t = S.tasks.find(x => x.title === it.t && !x.done && !x.due);
+      if (!t) { kept++; return; }
+      t.due = iso(end); t.phase = phaseOf(end);
+      if (it.n && !t.note) t.note = it.n;
+      dated++;
+    }
+  });
+  S.settings.weeklyPlan = P.version;
+  ui.sec = "all"; ui.taskGroup = "weeks";
+  save(); render();
+  toast(`Termín týždňa dostalo ${dated} ${plural(dated, "úloha", "úlohy", "úloh")}, pribudlo ${added} ${plural(added, "nová", "nové", "nových")}${kept ? `, ${kept} bez zmeny` : ""}.`);
 }
 
 /* ---------- Rozpočet ---------- */
@@ -1086,6 +1139,7 @@ document.addEventListener("click", ev => {
     case "sec": ui.sec = id; render(); window.scrollTo({ top: $("view").offsetTop - 60 }); break;
     case "taskFilter": ui.taskFilter = el.dataset.v; render(); break;
     case "taskGroup": ui.taskGroup = el.dataset.v; render(); break;
+    case "applyPlan": applyWeeklyPlan(); break;
     case "addTask": taskForm(null); break;
     case "editTask": taskForm(S.tasks.find(t => t.id === id)); break;
     case "addSection": sectionForm(null); break;
