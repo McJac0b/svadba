@@ -9,6 +9,7 @@ Statická webová aplikácia (HTML + CSS + JavaScript, bez knižníc a bez build
 | **Prehľad** | odpočet dní, plnenie checklistu (zvlášť ženích / nevesta / spolu), rozpočet, platby, hostia, program |
 | **Checklist** | ~100 úloh v 10 sekciách (vrátane **Ženích** a **Nevesta**), vlastné sekcie, rýchle pridávanie úloh, filtre podľa stavu a osoby, zoskupenie podľa sekcií alebo času |
 | **Rozpočet** | editovateľná tabuľka podľa kategórií: odhad, dohodnutá cena, zaplatené, zostáva, termín platby, stav, kto platí; súčty, grafy, export do Excelu |
+| **Ponuky** | porovnanie sál a dodávateľov po kategóriách: cena (spolu alebo na osobu), kapacita, voľné termíny, kontakt, plusy a mínusy, stav a hodnotenie od ženícha aj nevesty; **Vybrať** zapíše víťaza do Rozpočtu |
 | **Hostia** | pozvánky (rodina, pár, jednotlivec) so zoznamom osôb; pri každej osobe dospelý/dieťa a vek, menu, porcia, alergie, alkohol (viac druhov alebo nepije) a vlastná odpoveď; za pozvánku strana, skupina, stôl, kontakt, ubytovanie, odvoz, dar; počet pozvánok (spoločná pre rodinu alebo vlastná pre každého dospelého, automaticky podľa skupiny: kamaráti každý svoju) a koľko je rozdaných, po skupinách; súhrny menu, porcií a alergií, odhad alkoholu (fľaše, litre, sudy) s nastaviteľnou spotrebou, export do Excelu po osobách |
 | **Harmonogram** | body programu s časom, názvom, popisom, miestom a zodpovednou osobou + **náhľad časovej osi** (dá sa vytlačiť / uložiť ako PDF) |
 | **Poznámky** | kartičky s automatickým ukladaním |

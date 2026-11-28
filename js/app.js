@@ -36,7 +36,7 @@ const DRINKS = [
 const NO_DRINK = "nepije";
 const KINDS = [["priprava", "Príprava"], ["obrad", "Obrad"], ["foto", "Fotenie"], ["hostina", "Jedlo a hostina"], ["zabava", "Zábava"], ["tradicia", "Tradícia"], ["ine", "Iné"]];
 const COLTYPES = [["text", "Text"], ["number", "Číslo / suma"], ["check", "Zaškrtávacie"], ["date", "Dátum"]];
-const TABS = [["prehlad", "Prehľad"], ["checklist", "Checklist"], ["rozpocet", "Rozpočet"], ["hostia", "Hostia"], ["harmonogram", "Harmonogram"], ["poznamky", "Poznámky"], ["tabulky", "Tabuľky"]];
+const TABS = [["prehlad", "Prehľad"], ["checklist", "Checklist"], ["rozpocet", "Rozpočet"], ["ponuky", "Ponuky"], ["hostia", "Hostia"], ["harmonogram", "Harmonogram"], ["poznamky", "Poznámky"], ["tabulky", "Tabuľky"]];
 
 /* ---------- pomocné funkcie ---------- */
 const $ = id => document.getElementById(id);
@@ -70,7 +70,8 @@ function freshState() {
     guests: [],
     timeline: [],
     notes: [],
-    tables: []
+    tables: [],
+    offers: []
   };
   T.sections.forEach(sec => sec.tasks.forEach(([title, phase, owner, note]) =>
     s.tasks.push({ id: uid("t"), sectionId: sec.id, title, phase, owner, note, due: "", done: false, order: ++order })));
@@ -100,6 +101,7 @@ function migrate(s) {
     });
     s.version = 2;
   }
+  if (!Array.isArray(s.offers)) s.offers = [];
   return s;
 }
 function load() {
@@ -342,7 +344,7 @@ function render() {
   const t = tab();
   document.body.classList.toggle("is-preview", t === "nahlad");
   renderHero(); renderNav(); renderFoot();
-  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, hostia: vGuests, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
+  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
   $("view").innerHTML = views[t]();
   if (fid) { const el = $(fid); if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
 }
@@ -381,6 +383,7 @@ const ICON = {
   euro: ico('<path d="M17.5 6.5A7 7 0 1 0 17.5 17.5"/><path d="M4 10h9M4 14h9"/>'),
   people: ico('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/>'),
   more: ico('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
+  scale: ico('<path d="M12 4v16M7 20h10M5 7h14"/><path d="m5 7-2.5 6a3 3 0 0 0 5 0z"/><path d="m19 7-2.5 6a3 3 0 0 0 5 0z"/>'),
   clock: ico('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   note: ico('<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 11h6M9 15h6"/>'),
   table: ico('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M9.5 9.5v10"/>'),
@@ -404,7 +407,7 @@ function moreMenu() {
   const link = ([k, l, i]) => `<a class="more-it" href="#${k}" data-act="closeModal" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`;
   const act = ([a, l, i]) => `<button class="more-it" type="button" data-act="${a}">${ICON[i]}<span>${l}</span></button>`;
   $("modal").innerHTML = `<h2 id="modalTitle">Viac</h2>
-    <div class="more">${[["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(link).join("")}</div>
+    <div class="more">${[["ponuky", "Ponuky", "scale"], ["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(link).join("")}</div>
     <div class="more">${[["settings", "Nastavenia", "gear"], ["dataMenu", "Záloha dát", "save"], ["lock", "Zamknúť", "lock"]].map(act).join("")}</div>
     <div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zavrieť</button></div></div>`;
   $("modal").classList.remove("wide");
@@ -592,6 +595,105 @@ function applyWeeklyPlan() {
   ui.sec = "all"; ui.taskGroup = "weeks";
   save(); render();
   toast(`Termín týždňa dostalo ${dated} ${plural(dated, "úloha", "úlohy", "úloh")}, pribudlo ${added} ${plural(added, "nová", "nové", "nových")}${kept ? `, ${kept} bez zmeny` : ""}.`);
+}
+
+/* ---------- Ponuky: porovnanie sál a dodávateľov ---------- */
+const OFFER_STATUS = [["tip", "Tip"], ["oslovene", "Oslovené"], ["ponuka", "Ponuka prišla"], ["obhliadka", "Obhliadka / stretnutie"], ["vybrane", "Vybrané"], ["zamietnute", "Zamietnuté"]];
+const OFFER_UNITS = [["spolu", "Spolu"], ["osoba", "Na osobu"]];
+// kategória ponuky → položka a kategória v Rozpočte
+const OFFER_CATS = [["Sála", "Prenájom sály", "Sála a catering"], ["Catering / menu", "Menu", "Sála a catering"], ["Torta", "Torta", "Sála a catering"],
+  ["Fotograf", "Fotograf", "Foto a video"], ["Kameraman", "Kameraman", "Foto a video"], ["Fotokútik", "Fotokútik", "Foto a video"],
+  ["Hudba / DJ", "DJ / kapela", "Hudba a program"], ["Starejší", "Starejší", "Hudba a program"],
+  ["Florista", "Kytica a pierka", "Kvety a výzdoba"], ["Výzdoba", "Výzdoba sály", "Kvety a výzdoba"],
+  ["Šaty", "Šaty", "Nevesta"], ["Účes a líčenie", "Účes a líčenie", "Nevesta"], ["Oblek", "Oblek", "Ženích"], ["Obrúčky", "Obrúčky", "Obrad"],
+  ["Svadobné auto", "Svadobné auto", "Doprava a ubytovanie"], ["Ubytovanie hostí", "Ubytovanie hostí", "Doprava a ubytovanie"], ["Oznámenia", "Oznámenia a pozvánky", "Oznámenia a tlačoviny"]];
+const catKey = c => String(c || "").trim().toLocaleLowerCase("sk");
+const offerCat = o => String(o.cat || "").trim() || "Bez kategórie";
+const offerPrice = o => num(o.price) ? `${eur(o.price)}${o.unit === "osoba" ? " / osoba" : ""}` : "";
+const lines = t => String(t || "").split(/\n+/).map(x => x.trim()).filter(Boolean);
+const safeUrl = u => { const v = String(u || "").trim(); return /^https?:\/\//i.test(v) ? v : /^[\w.-]+\.[a-z]{2,}(\/.*)?$/i.test(v) ? "https://" + v : ""; };
+const OFFER_RANK = { vybrane: 0, zamietnute: 2 }; // ostatné (1) podľa hodnotenia
+
+function vOffers() {
+  const groups = new Map();
+  S.offers.forEach(o => { const k = catKey(offerCat(o)); if (!groups.has(k)) groups.set(k, { name: offerCat(o), items: [] }); groups.get(k).items.push(o); });
+  const order = k => { const i = OFFER_CATS.findIndex(c => catKey(c[0]) === k); return i < 0 ? 99 : i; };
+  const sorted = [...groups.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[1].name.localeCompare(b[1].name, "sk"));
+  const stars = (o, who) => { const v = num(o["rate" + who]); return `<div class="of-rate"><span class="pill ${who === "A" ? "groom" : "bride"}">${esc(who === "A" ? nameA() : nameB())}</span><span class="stars" role="group" aria-label="Hodnotenie ${esc(who === "A" ? nameA() : nameB())}">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="star ${n <= v ? "on" : ""}" data-act="rateOffer" data-id="${esc(o.id)}" data-who="${who}" data-v="${n}" aria-label="${n} z 5" aria-pressed="${n === v}">${n <= v ? "★" : "☆"}</button>`).join("")}</span></div>`; };
+  const card = o => {
+    const st = o.status || "tip", url = safeUrl(o.web);
+    const facts = [["Kapacita", num(o.capacity) ? `${num(o.capacity)} hostí` : ""], ["Voľné termíny", o.dates], ["Kontakt", o.contact]].filter(f => f[1]);
+    return `<article class="card offer ${st === "zamietnute" ? "rejected" : ""}">
+      <div class="of-h"><button class="t" type="button" data-act="editOffer" data-id="${esc(o.id)}">${esc(o.name || "Bez názvu")}</button><span class="pill ${st === "vybrane" ? "sage" : st === "zamietnute" ? "crit" : "line"}">${esc(lbl(OFFER_STATUS, st))}</span></div>
+      ${offerPrice(o) ? `<div class="of-price num">${esc(offerPrice(o))}</div>` : ""}
+      ${facts.length ? `<dl class="of-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
+      ${url ? `<a class="small of-web" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(String(o.web).replace(/^https?:\/\//i, "").replace(/\/$/, ""))} ↗</a>` : ""}
+      ${o.includes ? `<p class="of-inc">${esc(o.includes)}</p>` : ""}
+      ${lines(o.pros).length || lines(o.cons).length ? `<ul class="of-pc">${lines(o.pros).map(x => `<li class="pro"><span aria-hidden="true">+</span>${esc(x)}</li>`).join("")}${lines(o.cons).map(x => `<li class="con"><span aria-hidden="true">−</span>${esc(x)}</li>`).join("")}</ul>` : ""}
+      ${stars(o, "A")}${stars(o, "B")}
+      <div class="of-foot">${st === "vybrane" ? `<span class="small muted">Zapísané v Rozpočte</span>` : `<button class="btn sm primary" type="button" data-act="chooseOffer" data-id="${esc(o.id)}">Vybrať</button>`}<button class="btn sm ghost" type="button" data-act="editOffer" data-id="${esc(o.id)}">Upraviť</button></div>
+    </article>`;
+  };
+  const rate = o => num(o.rateA) + num(o.rateB);
+  const body = sorted.map(([k, g]) => {
+    const items = g.items.slice().sort((a, b) => (OFFER_RANK[a.status] ?? 1) - (OFFER_RANK[b.status] ?? 1) || rate(b) - rate(a));
+    return `<section class="group"><div class="group-h"><h3>${esc(g.name)}</h3><div class="r"><span>${items.length} ${plural(items.length, "ponuka", "ponuky", "ponúk")}</span>
+      <button class="btn sm ghost" type="button" data-act="addOffer" data-cat="${esc(g.name)}">+ Ďalšia</button></div></div>
+      <div class="offers">${items.map(card).join("")}</div></section>`;
+  }).join("");
+  return `<div class="page-head"><div><h2>Ponuky</h2><p>Porovnajte sály a dodávateľov. Vybraná ponuka sa zapíše do Rozpočtu.</p></div>
+      <button class="btn primary" type="button" data-act="addOffer">+ Ponuka</button></div>
+    ${body || `<div class="list"><div class="empty">Zatiaľ žiadne ponuky. Pridajte prvú sálu alebo dodávateľa, ktorého zvažujete.<br><button class="btn primary" type="button" data-act="addOffer" data-cat="Sála">+ Ponuka sály</button></div></div>`}`;
+}
+function offerForm(o, cat) {
+  const isNew = !o;
+  openForm({
+    title: isNew ? "Nová ponuka" : "Upraviť ponuku",
+    values: o || { cat: cat || "", status: "tip", unit: "spolu" },
+    fields: [
+      { k: "name", label: "Názov / dodávateľ", req: true, ph: "napr. Penzión Lipa" },
+      { k: "cat", label: "Kategória", req: true, list: OFFER_CATS.map(c => c[0]), ph: "Sála, Fotograf, Hudba / DJ…" },
+      { k: "status", label: "Stav", type: "select", options: OFFER_STATUS },
+      { k: "price", label: "Cena €", type: "number" },
+      { k: "unit", label: "Cena je", type: "select", options: OFFER_UNITS },
+      { k: "capacity", label: "Kapacita (hostí)", type: "number" },
+      { k: "dates", label: "Voľné termíny", ph: "napr. 4. 9., 18. 9." },
+      { k: "contact", label: "Kontakt", ph: "meno, telefón, e-mail" },
+      { k: "web", label: "Web / odkaz na ponuku", ph: "https://…" },
+      { k: "includes", label: "Čo je v cene", type: "textarea", full: true },
+      { k: "pros", label: "Plusy (každý na nový riadok)", type: "textarea", full: true },
+      { k: "cons", label: "Mínusy (každý na nový riadok)", type: "textarea", full: true },
+      { k: "note", label: "Poznámka", type: "textarea", full: true }
+    ],
+    onSave: v => { if (isNew) S.offers.push({ id: uid("o"), rateA: 0, rateB: 0, ...v }); else Object.assign(o, v); },
+    onDelete: isNew ? null : () => { S.offers = S.offers.filter(x => x !== o); }
+  });
+}
+function chooseOffer(o) {
+  const map = OFFER_CATS.find(c => catKey(c[0]) === catKey(o.cat));
+  const itemName = map ? map[1] : offerCat(o), catName = map ? map[2] : "Ostatné";
+  if (!confirm(`Vybrať „${o.name}“?\n\nV Rozpočte sa položka „${itemName}“ doplní o dodávateľa, kontakt a cenu a dostane stav Rezervované.`)) return;
+  const prev = S.offers.filter(x => x !== o && x.status === "vybrane" && catKey(x.cat) === catKey(o.cat));
+  prev.forEach(x => { x.status = "ponuka"; });
+  o.status = "vybrane";
+  let e = (o.budgetId && S.budget.find(b => b.id === o.budgetId)) || S.budget.find(b => catKey(b.name) === catKey(itemName));
+  // cena na osobu z predtým vybranej ponuky už neplatí
+  if (e) prev.filter(x => x.unit === "osoba" && num(x.price)).forEach(x => { e.note = String(e.note || "").split(" · ").filter(part => part !== offerPrice(x)).join(" · "); });
+  if (!e) {
+    let c = S.budgetCats.find(x => catKey(x.name) === catKey(catName));
+    if (!c) { c = { id: uid("c"), name: catName }; S.budgetCats.push(c); }
+    e = { id: uid("b"), catId: c.id, name: itemName, vendor: "", contact: "", payer: "my", planned: 0, actual: 0, paid: 0, due: "", status: "napad", note: "" };
+    S.budget.push(e);
+  }
+  e.vendor = o.name;
+  e.contact = [o.contact, o.web].filter(Boolean).join(", ");
+  // cena na osobu nie je celková suma → do poznámky; celková cena sa dopočíta, keď budete vedieť počet hostí
+  if (o.unit === "osoba") { e.actual = 0; if (num(o.price)) { const t = `${offerPrice(o)}`; if (!String(e.note || "").includes(t)) e.note = [t, e.note].filter(Boolean).join(" · "); } }
+  else if (num(o.price)) e.actual = num(o.price);
+  if (!e.status || e.status === "napad" || e.status === "osloveny") e.status = "rezervovane";
+  o.budgetId = e.id;
+  save(); render();
+  toast(`„${o.name}“ je v Rozpočte ako ${itemName}`);
 }
 
 /* ---------- Rozpočet ---------- */
@@ -1163,7 +1265,9 @@ function excelSheets() {
   S.tasks.slice().sort((a, b) => secIdx(a.sectionId) - secIdx(b.sectionId) || sortTasks(a, b)).forEach(t => tasks.push([sectionName(t.sectionId), t.title, lbl(ownerOpts(), t.owner || "AB"), (PHASES.find(p => p.key === t.phase) || PHASES[PHASES.length - 1]).label, fmtD(effDue(t)), yes(t.done), t.note]));
   const timeline = [["Začiatok", "Koniec", "Názov", "Popis", "Miesto", "Kto zodpovedá", "Typ"]];
   sortedTimeline().forEach(h => timeline.push([h.time, h.end, h.title, h.desc, h.place, h.who, lbl(KINDS, h.kind || "ine")]));
-  const sheets = [["Hostia", guests], ["Rozpočet", budget], ["Checklist", tasks], ["Harmonogram", timeline]];
+  const offers = [["Kategória", "Názov", "Stav", "Cena €", "Cena je", "Kapacita", "Voľné termíny", "Kontakt", "Web", "Čo je v cene", "Plusy", "Mínusy", `Hodnotenie ${nameA()}`, `Hodnotenie ${nameB()}`, "Poznámka"]];
+  S.offers.forEach(o => offers.push([offerCat(o), o.name, lbl(OFFER_STATUS, o.status || "tip"), num(o.price) ? xnum(o.price) : "", lbl(OFFER_UNITS, o.unit || "spolu"), num(o.capacity) || "", o.dates, o.contact, o.web, o.includes, lines(o.pros).join("; "), lines(o.cons).join("; "), num(o.rateA) || "", num(o.rateB) || "", o.note]));
+  const sheets = [["Hostia", guests], ["Rozpočet", budget], ["Ponuky", offers], ["Checklist", tasks], ["Harmonogram", timeline]];
   S.tables.forEach(t => sheets.push([t.title || "Tabuľka", [t.columns.map(c => c.name), ...t.rows.map(r => t.columns.map(c => { const v = r.cells[c.id]; return c.type === "check" ? yes(v) : c.type === "number" ? (v === "" || v == null ? "" : xnum(v)) : c.type === "date" ? fmtD(v) : v; }))]]));
   return sheets;
 }
@@ -1240,6 +1344,10 @@ document.addEventListener("click", ev => {
     case "closeModal": closeModal(); break;
     case "export": exportJson(); break;
     case "history": historyMenu(); break;
+    case "addOffer": offerForm(null, el.dataset.cat); break;
+    case "editOffer": offerForm(S.offers.find(o => o.id === id)); break;
+    case "chooseOffer": chooseOffer(S.offers.find(o => o.id === id)); break;
+    case "rateOffer": { const o = S.offers.find(x => x.id === id); const k = "rate" + el.dataset.who, v = Number(el.dataset.v); o[k] = num(o[k]) === v ? 0 : v; save(); render(); break; }
     case "restoreVer": restoreVersion(el.dataset.id, el.dataset.when); break;
     case "import": $("importFile").click(); break;
     case "reset": if (confirm(`Naozaj vymazať všetky dáta${sync.client ? " (aj v spoločnej databáze u partnera)" : ""} a začať s pôvodným checklistom? Odporúčame najprv stiahnuť zálohu.`)) { S = freshState(); save(); closeModal(); render(); toast("Plánovač obnovený"); } break;
