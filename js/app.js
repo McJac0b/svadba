@@ -541,11 +541,22 @@ function taskRow(t, opts = {}) {
   const d = effDue(t); const late = isLate(t);
   const own = whoCls(t.owner);
   const sub = [t.note, opts.showSection ? sectionName(t.sectionId) : ""].filter(Boolean);
-  return `<div class="row ${t.done ? "done" : ""}">
+  return `<div class="row ${t.done ? "done" : ""}" data-task="${esc(t.id)}">
     <label class="check"><input type="checkbox" id="ck-${esc(t.id)}" data-act="toggleTask" data-id="${esc(t.id)}" ${t.done ? "checked" : ""} aria-label="Hotovo: ${esc(t.title)}"></label>
     <div><button class="t" type="button" data-act="editTask" data-id="${esc(t.id)}">${esc(t.title)}</button>${sub.map(x => `<span class="sub">${esc(x)}</span>`).join("")}</div>
     <div class="meta">${newPill(t)}${clipPill(t)}<span class="pill ${own}">${esc(ownerShort(t.owner))}</span>${d ? `<span class="due ${late ? "late" : ""}">${late ? "Po termíne · " : ""}${esc(fmtD(d))}</span>` : `<span class="due">${esc((PHASES.find(p => p.key === t.phase) || PHASES[9]).short)}</span>`}</div>
+    <div class="row-acts" aria-hidden="true"><button class="ra-next" type="button" tabindex="-1" data-act="taskNextWeek" data-id="${esc(t.id)}">Budúci<br>týždeň</button><button class="ra-edit" type="button" tabindex="-1" data-act="editTask" data-id="${esc(t.id)}">Upraviť</button></div>
   </div>`;
+}
+// swipe doľava → „Budúci týždeň“: termín o týždeň neskôr (z minulých týždňov na nedeľu budúceho), najneskôr deň pred svadbou
+function taskNextWeek(t) {
+  const mon = weekStart(today()), d = effDue(t);
+  const base = d && d >= mon ? d : new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+  let n = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 7);
+  const W = wDate(); if (W && n >= W) n = new Date(W.getFullYear(), W.getMonth(), W.getDate() - 1);
+  if (d && n <= d) { toast("Úloha už má termín tesne pred svadbou"); return; }
+  t.due = iso(n); t.phase = phaseOf(n); save(); render();
+  toast(`Presunuté na ${fmtD(n)}`);
 }
 const LOG_VERB = { add: "pridal", edit: "upravil", done: "dokončil", undone: "znovu otvoril", del: "zmazal" };
 const LOG_NOUN = { tasks: ["úlohu", "úlohy", "úloh"], guests: ["pozvánku", "pozvánky", "pozvánok"], budget: ["položku rozpočtu", "položky rozpočtu", "položiek rozpočtu"], offers: ["ponuku", "ponuky", "ponúk"], timeline: ["bod programu", "body programu", "bodov programu"], notes: ["poznámku", "poznámky", "poznámok"], tables: ["tabuľku", "tabuľky", "tabuliek"], seatTables: ["stôl", "stoly", "stolov"] };
@@ -599,10 +610,10 @@ function vOverview() {
   </section>
   <section class="cols">
     <div>${changesCard()}${rsvpCard()}<div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
-      <div class="weeknav"><button class="btn sm icon" type="button" data-act="week" data-v="-1" aria-label="Predchádzajúci týždeň">‹</button>
+      <div class="wk-swipe"><div class="weeknav"><button class="btn sm icon" type="button" data-act="week" data-v="-1" aria-label="Predchádzajúci týždeň">‹</button>
         <div class="wk" aria-live="polite"><b>${ui.week === 0 ? "Tento týždeň" : ui.week === 1 ? "Budúci týždeň" : ui.week === -1 ? "Minulý týždeň" : "Týždeň"}</b> <span>${esc(weekTitle(wkSt))}</span></div>
         <button class="btn sm icon" type="button" data-act="week" data-v="1" aria-label="Ďalší týždeň">›</button>${ui.week ? `<button class="btn sm ghost" type="button" data-act="week" data-v="0">Dnes</button>` : ""}</div>
-      ${ui.week === 0 ? lateBar() : ""}<div class="list">${planPending() ? `<div class="empty">Rozplánujte si prípravy po týždňoch, od pondelka do nedele.<br><button class="btn primary" type="button" data-act="applyPlan">Naplánovať po týždňoch</button></div>` : ""}${weekTasks.map(t => taskRow(t, { showSection: true })).join("")}${!weekTasks.length && !planPending() ? `<div class="empty">${ui.week === 0 ? "Na tento týždeň nie je nič nesplnené." : "Na tento týždeň nie je nič naplánované."}${!W ? `<br><button class="btn" data-act="settings" type="button">Nastaviť dátum svadby</button>` : ""}</div>` : ""}</div>
+      ${ui.week === 0 ? lateBar() : ""}<div class="list">${planPending() ? `<div class="empty">Rozplánujte si prípravy po týždňoch, od pondelka do nedele.<br><button class="btn primary" type="button" data-act="applyPlan">Naplánovať po týždňoch</button></div>` : ""}${weekTasks.map(t => taskRow(t, { showSection: true })).join("")}${!weekTasks.length && !planPending() ? `<div class="empty">${ui.week === 0 ? "Na tento týždeň nie je nič nesplnené." : "Na tento týždeň nie je nič naplánované."}${!W ? `<br><button class="btn" data-act="settings" type="button">Nastaviť dátum svadby</button>` : ""}</div>` : ""}</div></div>
     </div>
     <div class="stack">
       <div><div class="sec-title"><h2>Najbližšie platby</h2><a href="#rozpocet" class="small">Rozpočet →</a></div>
@@ -1948,6 +1959,7 @@ document.addEventListener("click", ev => {
     case "ics": exportIcs(); break;
     case "addTask": taskForm(null); break;
     case "editTask": taskForm(S.tasks.find(t => t.id === id)); break;
+    case "taskNextWeek": { const t = S.tasks.find(x => x.id === id); if (t) taskNextWeek(t); break; }
     case "addSection": sectionForm(null); break;
     case "editSection": sectionForm(S.sections.find(s => s.id === id)); break;
     // rozpočet
@@ -2054,6 +2066,101 @@ document.addEventListener("input", ev => {
     clearTimeout(noteTimer); noteTimer = setTimeout(() => save(), 400);
   }
 });
+
+/* ---------- Swipovanie na mobile ----------
+   úloha doprava = hotové, doľava = akcie (Budúci týždeň, Upraviť); týždne na Prehľade;
+   hlavné záložky (Prehľad, Úlohy, Rozpočet, Hostia); okno potiahnuté nadol sa zavrie. */
+(function swipes() {
+  const mobile = matchMedia("(max-width:760px), (max-height:500px) and (pointer:coarse)");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const ACTS_W = 168, LOCK = 10;
+  let g = null, openRow = null, swallow = 0;
+  const hScroll = el => { for (; el && el !== document.body; el = el.parentElement) { if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX)) return true; } return false; };
+  const typing = el => el.closest("textarea,select,[contenteditable],input:not([type=checkbox]):not([type=radio]):not([type=button])");
+  const closeRow = () => { if (!openRow) return; openRow.classList.remove("acts-open"); openRow.style.removeProperty("--dx"); openRow = null; };
+  const slideIn = (el, dir) => { if (calm.matches || !el) return; el.classList.remove("slide-l", "slide-r"); void el.offsetWidth; el.classList.add(dir < 0 ? "slide-l" : "slide-r"); };
+  const tabStep = dir => { const i = MOBILE_TABS.findIndex(m => m[0] === tab()); const n = MOBILE_TABS[i + dir]; return i < 0 || !n ? null : n[0]; };
+
+  document.addEventListener("touchstart", ev => {
+    g = null; swallow = 0;  // nové ťuknutie hneď po swipe sa nesmie stratiť
+    if (ev.touches.length !== 1) return;
+    const t = ev.touches[0], el = ev.target;
+    if (openRow && !openRow.isConnected) openRow = null;  // po prekreslení
+    if (openRow && !openRow.contains(el)) { closeRow(); swallow = Date.now(); return; }
+    if (modalOpen) {
+      const m = $("modal");
+      if (m.contains(el) && $("modalBack").scrollTop <= 0 && !typing(el) && !el.closest(".hist")) g = { kind: "modal", el: m, x: t.clientX, y: t.clientY };
+      return;
+    }
+    if (!mobile.matches || t.clientX < 16 || typing(el) || hScroll(el)) return;
+    const row = el.closest(".row[data-task]");
+    if (row) g = { kind: "row", el: row, base: row.classList.contains("acts-open") ? -ACTS_W : 0, acts: !!el.closest(".row-acts") };
+    else if (el.closest(".wk-swipe")) g = { kind: "week", el: el.closest(".wk-swipe") };
+    else if (MOBILE_TABS.some(m => m[0] === tab()) && $("view").contains(el)) g = { kind: "tab", el: $("view") };
+    if (g) { g.x = t.clientX; g.y = t.clientY; }
+  }, { passive: true });
+
+  document.addEventListener("touchmove", ev => {
+    if (!g) return;
+    const t = ev.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+    if (!g.on) {
+      if (Math.abs(dx) < LOCK && Math.abs(dy) < LOCK) return;
+      const ok = g.kind === "modal" ? dy > 0 && dy > Math.abs(dx) : Math.abs(dx) > Math.abs(dy) * 1.2;
+      if (!ok) { g = null; return; }
+      g.on = true; g.el.classList.add("dragging");
+      if (g.kind === "row" && openRow && openRow !== g.el) closeRow();
+    }
+    ev.preventDefault();
+    if (g.kind === "modal") { g.d = dy; g.el.style.transform = `translateY(${dy}px)`; return; }
+    if (g.kind === "row") {
+      let v = g.base + dx;
+      if (v < -ACTS_W) v = -ACTS_W - (-ACTS_W - v) * 0.25;  // odpor za akciami
+      g.d = v; g.el.style.setProperty("--dx", v + "px");
+      g.el.classList.toggle("sw-r", v > 0); g.el.classList.toggle("sw-l", v < 0);
+      g.el.classList.toggle("sw-go", v > 80);
+      return;
+    }
+    const can = g.kind === "week" || tabStep(dx < 0 ? 1 : -1);
+    g.d = dx; g.el.style.transform = `translateX(${can ? dx * 0.6 : dx * 0.15}px)`;
+  }, { passive: false });
+
+  const end = () => {
+    if (!g) return;
+    const k = g, d = k.d || 0; g = null;
+    // ťuknutie na otvorený riadok mimo tlačidiel ho len zatvorí
+    if (!k.on) { if (k.kind === "row" && k.base && !k.acts) { closeRow(); swallow = Date.now(); } return; }
+    swallow = Date.now();
+    k.el.classList.remove("dragging");
+    if (k.kind === "modal") {
+      if (d > 110) closeModal();
+      k.el.style.transform = "";
+      return;
+    }
+    if (k.kind === "row") {
+      const row = k.el, task = S.tasks.find(x => x.id === row.dataset.task);
+      row.classList.remove("sw-r", "sw-l", "sw-go");
+      if (d > 80 && task) {
+        row.style.removeProperty("--dx");
+        task.done = !task.done; save(); render();
+        toast(task.done ? `Hotové: ${task.title}` : `Znovu otvorené: ${task.title}`);
+      } else if (d < -60) { row.classList.add("acts-open"); row.style.setProperty("--dx", -ACTS_W + "px"); openRow = row; }
+      else { row.classList.remove("acts-open"); row.style.removeProperty("--dx"); if (openRow === row) openRow = null; }
+      return;
+    }
+    k.el.style.transform = "";
+    if (Math.abs(d) < 60) return;
+    const dir = d < 0 ? 1 : -1;
+    if (k.kind === "week") { ui.week += dir; render(); slideIn(document.querySelector(".wk-swipe"), dir); return; }
+    const next = tabStep(dir); if (!next) return;
+    location.hash = next;  // hashchange vykreslí a posunie hore
+    slideIn($("view"), dir);
+  };
+  document.addEventListener("touchend", end, { passive: true });
+  document.addEventListener("touchcancel", () => { if (g && g.on) { g.d = 0; end(); } g = null; }, { passive: true });
+  // po potiahnutí neklikať na to, čo bolo pod prstom
+  document.addEventListener("click", ev => { if (Date.now() - swallow < 350) { ev.stopPropagation(); ev.preventDefault(); swallow = 0; } }, true);
+  window.addEventListener("hashchange", closeRow);
+})();
 
 $("modalBack").addEventListener("mousedown", ev => { if (ev.target.id === "modalBack") closeModal(); });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && modalOpen) closeModal(); });

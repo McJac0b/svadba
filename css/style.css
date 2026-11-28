@@ -419,6 +419,32 @@ html{background:var(--bg)}
   .ov .cols>:first-child{order:-1}
 }
 
+/* ---------- Swipovanie (mobil) ---------- */
+.row-acts{display:none}
+@media (max-width:760px), (max-height:500px) and (pointer:coarse){
+  .row[data-task]{position:relative}
+  .row[data-task]>:not(.row-acts){transform:translateX(var(--dx,0px));transition:transform .2s ease}
+  .row[data-task].dragging>:not(.row-acts){transition:none}
+  .row[data-task].sw-r{background:var(--sage-soft)}
+  .row[data-task].sw-r::before{content:"✓";position:absolute;left:16px;top:50%;transform:translateY(-50%);font-size:22px;font-weight:700;color:var(--sage);opacity:.45;transition:opacity .15s}
+  .row[data-task].done.sw-r::before{content:"↺"}
+  .row[data-task].sw-go::before{opacity:1}
+  .row[data-task].sw-l .row-acts,.row[data-task].acts-open .row-acts{display:flex}
+  .row-acts{position:absolute;top:0;right:0;bottom:0;width:168px}
+  .row-acts button{flex:1 1 0;border:0;color:#fff;font:700 13px/1.2 var(--body);cursor:pointer;padding:4px}
+  .row-acts .ra-next{background:var(--accent)}
+  .row-acts .ra-edit{background:var(--muted)}
+  .wk-swipe:not(.dragging),#view:not(.dragging){transition:transform .2s ease}
+  .slide-l{animation:slideL .22s ease-out}
+  .slide-r{animation:slideR .22s ease-out}
+  .modal{position:relative}
+  .modal::before{content:"";position:absolute;top:7px;left:50%;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:var(--line-strong)}
+  .modal:not(.dragging){transition:transform .2s ease}
+}
+@keyframes slideL{from{transform:translateX(28px);opacity:.4}to{transform:none;opacity:1}}
+@keyframes slideR{from{transform:translateX(-28px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.slide-l,.slide-r{animation:none}}
+
 /* riadok bez zaškrtávacieho políčka (história verzií) */
 .row.r2{grid-template-columns:minmax(0,1fr) auto}
 .row.r2 .meta{grid-column:auto}
