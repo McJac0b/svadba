@@ -36,7 +36,7 @@ const DRINKS = [
 const NO_DRINK = "nepije";
 const KINDS = [["priprava", "Príprava"], ["obrad", "Obrad"], ["foto", "Fotenie"], ["hostina", "Jedlo a hostina"], ["zabava", "Zábava"], ["tradicia", "Tradícia"], ["ine", "Iné"]];
 const COLTYPES = [["text", "Text"], ["number", "Číslo / suma"], ["check", "Zaškrtávacie"], ["date", "Dátum"]];
-const TABS = [["prehlad", "Prehľad"], ["checklist", "Checklist"], ["rozpocet", "Rozpočet"], ["ponuky", "Ponuky"], ["hostia", "Hostia"], ["harmonogram", "Harmonogram"], ["poznamky", "Poznámky"], ["tabulky", "Tabuľky"]];
+const TABS = [["prehlad", "Prehľad"], ["checklist", "Checklist"], ["rozpocet", "Rozpočet"], ["ponuky", "Ponuky"], ["hostia", "Hostia"], ["stoly", "Stoly"], ["harmonogram", "Harmonogram"], ["poznamky", "Poznámky"], ["tabulky", "Tabuľky"]];
 
 /* ---------- pomocné funkcie ---------- */
 const $ = id => document.getElementById(id);
@@ -71,7 +71,8 @@ function freshState() {
     timeline: [],
     notes: [],
     tables: [],
-    offers: []
+    offers: [],
+    seatTables: []
   };
   T.sections.forEach(sec => sec.tasks.forEach(([title, phase, owner, note]) =>
     s.tasks.push({ id: uid("t"), sectionId: sec.id, title, phase, owner, note, due: "", done: false, order: ++order })));
@@ -103,6 +104,20 @@ function migrate(s) {
   }
   if (!Array.isArray(s.offers)) s.offers = [];
   if (!Array.isArray(s.log)) s.log = [];
+  if (!Array.isArray(s.seatTables)) {
+    // pôvodné textové pole „Stôl“ pri pozvánke → stoly a miesto pre každú osobu (id zo názvu, aby obe zariadenia vytvorili rovnaké)
+    s.seatTables = [];
+    s.guests.forEach(g => {
+      const name = String(g.table || "").trim();
+      if (name) {
+        const id = "st-" + name.toLocaleLowerCase("sk").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        if (!s.seatTables.some(t => t.id === id)) s.seatTables.push({ id, name: /^\d+$/.test(name) ? `Stôl ${name}` : name, seats: 8 });
+        g.people.forEach(p => { p.seat = id; });
+      }
+      delete g.table;
+    });
+    s.seatTables.forEach(t => { t.seats = Math.max(t.seats, s.guests.reduce((n, g) => n + g.people.filter(p => p.seat === t.id).length, 0)); });
+  }
   return s;
 }
 function load() {
@@ -124,7 +139,7 @@ const partner = () => me() === "A" ? "B" : me() === "B" ? "A" : "";
 const seenAt = () => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch (e) { return 0; } };
 const setSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch (e) { } };
 const fem = k => k === "B" ? "a" : ""; // pridal / pridala
-const TRACK = [["tasks", "title"], ["guests", "name"], ["budget", "name"], ["offers", "name"], ["timeline", "title"], ["notes", "title"], ["tables", "title"]];
+const TRACK = [["tasks", "title"], ["guests", "name"], ["budget", "name"], ["offers", "name"], ["timeline", "title"], ["notes", "title"], ["tables", "title"], ["seatTables", "name"]];
 const stripMeta = it => { const { by, at, ...rest } = it; return JSON.stringify(rest); };
 const snapshot = () => Object.fromEntries(TRACK.map(([c]) => [c, new Map((S[c] || []).map(it => [it.id, stripMeta(it)]))]));
 let tracked = snapshot();
@@ -389,7 +404,7 @@ function render() {
   const t = tab();
   document.body.classList.toggle("is-preview", t === "nahlad");
   renderHero(); renderNav(); renderFoot();
-  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
+  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, stoly: vSeating, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
   $("view").innerHTML = views[t]();
   hydrateFiles();
   if (fid) { const el = $(fid); if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
@@ -430,6 +445,7 @@ const ICON = {
   people: ico('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.6"/><path d="M16 14.2c2.8.3 5 2.6 5 5.8"/>'),
   more: ico('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
   clip: ico('<path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>'),
+  seat: ico('<circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="3.5" r="1.5"/><circle cx="12" cy="20.5" r="1.5"/><circle cx="3.5" cy="12" r="1.5"/><circle cx="20.5" cy="12" r="1.5"/>'),
   scale: ico('<path d="M12 4v16M7 20h10M5 7h14"/><path d="m5 7-2.5 6a3 3 0 0 0 5 0z"/><path d="m19 7-2.5 6a3 3 0 0 0 5 0z"/>'),
   clock: ico('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   note: ico('<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 11h6M9 15h6"/>'),
@@ -454,7 +470,7 @@ function moreMenu() {
   const link = ([k, l, i]) => `<a class="more-it" href="#${k}" data-act="closeModal" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`;
   const act = ([a, l, i]) => `<button class="more-it" type="button" data-act="${a}">${ICON[i]}<span>${l}</span></button>`;
   $("modal").innerHTML = `<h2 id="modalTitle">Viac</h2>
-    <div class="more">${[["ponuky", "Ponuky", "scale"], ["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(link).join("")}</div>
+    <div class="more">${[["ponuky", "Ponuky", "scale"], ["stoly", "Zasadací poriadok", "seat"], ["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(link).join("")}</div>
     <div class="more">${[["settings", "Nastavenia", "gear"], ["dataMenu", "Záloha dát", "save"], ["lock", "Zamknúť", "lock"]].map(act).join("")}</div>
     <div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zavrieť</button></div></div>`;
   $("modal").classList.remove("wide");
@@ -488,7 +504,7 @@ function taskRow(t, opts = {}) {
   </div>`;
 }
 const LOG_VERB = { add: "pridal", edit: "upravil", done: "dokončil", undone: "znovu otvoril", del: "zmazal" };
-const LOG_NOUN = { tasks: ["úlohu", "úlohy", "úloh"], guests: ["pozvánku", "pozvánky", "pozvánok"], budget: ["položku rozpočtu", "položky rozpočtu", "položiek rozpočtu"], offers: ["ponuku", "ponuky", "ponúk"], timeline: ["bod programu", "body programu", "bodov programu"], notes: ["poznámku", "poznámky", "poznámok"], tables: ["tabuľku", "tabuľky", "tabuliek"] };
+const LOG_NOUN = { tasks: ["úlohu", "úlohy", "úloh"], guests: ["pozvánku", "pozvánky", "pozvánok"], budget: ["položku rozpočtu", "položky rozpočtu", "položiek rozpočtu"], offers: ["ponuku", "ponuky", "ponúk"], timeline: ["bod programu", "body programu", "bodov programu"], notes: ["poznámku", "poznámky", "poznámok"], tables: ["tabuľku", "tabuľky", "tabuliek"], seatTables: ["stôl", "stoly", "stolov"] };
 function changesCard() {
   const p = partner(); if (!p) return "";
   const items = (S.log || []).filter(l => l.by === p && num(l.at) > seenAt()).sort((a, b) => b.at - a.at);
@@ -504,7 +520,8 @@ function changesCard() {
 function askWho() {
   $("modal").innerHTML = `<h2 id="modalTitle">Kto používa toto zariadenie?</h2>
     <p class="muted">Plánovač si to zapamätá a ukáže vám, čo zmenil partner. Zmeniť to môžete dole na stránke.</p>
-    <div class="who-pick"><button class="btn who-a" type="button" data-act="setMe" data-v="A">Som ${esc(nameA())} <span class="muted small">(ženích)</span></button><button class="btn who-b" type="button" data-act="setMe" data-v="B">Som ${esc(nameB())} <span class="muted small">(nevesta)</span></button></div>`;
+    <div class="who-pick"><button class="btn who-a" type="button" data-act="setMe" data-v="A">Som ${esc(nameA())} <span class="muted small">(ženích)</span></button><button class="btn who-b" type="button" data-act="setMe" data-v="B">Som ${esc(nameB())} <span class="muted small">(nevesta)</span></button></div>
+    ${me() ? `<div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zrušiť</button></div></div>` : ""}`;
   $("modal").classList.remove("wide"); $("modalBack").classList.add("open"); modalOpen = true;
 }
 function vOverview() {
@@ -788,6 +805,72 @@ function dropFiles(items) {
   if (paths.length && sync.client) sync.client.storage.from(BUCKET).remove(paths).catch(() => { });
 }
 
+/* ---------- Zasadací poriadok ----------
+   S.seatTables = [{ id, name, seats }], osoba má p.seat = id stola. Usádza sa ťuknutím: vybrať hostí, potom stôl. */
+const seatTable = id => S.seatTables.find(t => t.id === id);
+const seatNamesOf = g => [...new Set(g.people.map(p => (seatTable(p.seat) || {}).name).filter(Boolean))].join(", ");
+const attending = () => allPeople().filter(x => x.r !== "nepride");
+const seatKey = (g, p) => `${g.id}:${p.id}`;
+const seatSel = new Set(); // vybraní hostia (g.id:p.id)
+function vSeating() {
+  const people = attending();
+  const unseated = people.filter(x => !seatTable(x.p.seat));
+  const at = id => allPeople().filter(x => x.p.seat === id);
+  const seatedN = people.length - unseated.length, places = S.seatTables.reduce((n, t) => n + num(t.seats), 0);
+  [...seatSel].forEach(k => { if (!allPeople().some(x => seatKey(x.g, x.p) === k)) seatSel.delete(k); });
+  const chip = (x, full) => { const k = seatKey(x.g, x.p); const sp = x.p.menu && x.p.menu !== "standard" ? lbl(MENU, x.p.menu) : "";
+    return `<button type="button" class="chip-p ${seatSel.has(k) ? "sel" : ""} ${x.r === "nepride" ? "no" : ""}" data-act="seatPick" data-v="${esc(k)}" aria-pressed="${seatSel.has(k)}">${esc(full ? personFullName(x.g, x.p, x.i) : personName(x.g, x.p, x.i))}${x.p.kid ? `<span class="tag">dieťa</span>` : ""}${sp ? `<span class="tag">${esc(sp)}</span>` : ""}${x.r === "nepride" ? `<span class="tag">nepríde</span>` : ""}</button>`; };
+  const byInv = new Map(); unseated.forEach(x => { if (!byInv.has(x.g.id)) byInv.set(x.g.id, { g: x.g, list: [] }); byInv.get(x.g.id).list.push(x); });
+  const side = `<aside class="seat-free card pad" aria-label="Neusadení hostia"><h3>Neusadení <span class="muted">(${unseated.length})</span></h3>
+    ${byInv.size ? [...byInv.values()].sort((a, b) => a.g.name.localeCompare(b.g.name, "sk")).map(({ g, list }) => `<div class="seat-inv"><button type="button" class="seat-inv-h" data-act="seatPickInv" data-id="${esc(g.id)}">${esc(g.name)} <span class="muted small">· vybrať ${list.length > 1 ? `všetkých ${list.length}` : "1"}</span></button><div class="chips-p">${list.map(x => chip(x, false)).join("")}</div></div>`).join("")
+      : `<p class="muted small">${people.length ? "Všetci prichádzajúci hostia sedia. 🎉" : "V záložke Hostia zatiaľ nie sú žiadni hostia."}</p>`}</aside>`;
+  const card = (t, n) => {
+    const list = at(t.id), cnt = list.filter(x => x.r !== "nepride").length, over = cnt > num(t.seats);
+    return `<article class="card seat-t ${over ? "over" : ""}"><div class="seat-t-h"><button class="t" type="button" data-act="editSeatTable" data-id="${esc(t.id)}">${esc(t.name)}</button>
+      <span class="pill ${over ? "crit" : cnt === num(t.seats) ? "sage" : "line"}">${cnt}/${num(t.seats)}</span></div>
+      <div class="chips-p">${list.map(x => chip(x, true)).join("") || `<span class="muted small">Zatiaľ nikto</span>`}</div>
+      ${seatSel.size ? `<button class="btn sm primary seat-here" type="button" data-act="seatHere" data-id="${esc(t.id)}">Posadiť sem (${seatSel.size})</button>` : ""}</article>`;
+  };
+  // tlač: zoznam podľa stolov pre sálu a abecedný zoznam pre tabuľu
+  const printTables = S.seatTables.map(t => `<section class="pr-t"><h3>${esc(t.name)}</h3><ol>${at(t.id).filter(x => x.r !== "nepride").map(x => `<li>${esc(personFullName(x.g, x.p, x.i))}${x.p.kid ? " (dieťa)" : ""}${x.p.menu && x.p.menu !== "standard" ? ` – ${esc(lbl(MENU, x.p.menu))}` : ""}${x.p.allergies ? ` – ${esc(x.p.allergies)}` : ""}</li>`).join("")}</ol></section>`).join("");
+  const alpha = people.filter(x => seatTable(x.p.seat)).map(x => [personFullName(x.g, x.p, x.i), seatTable(x.p.seat).name]).sort((a, b) => a[0].localeCompare(b[0], "sk"));
+  return `<div class="page-head no-print"><div><h2>Zasadací poriadok</h2><p>Ťuknite na hosťa (alebo na názov pozvánky) a potom na „Posadiť sem“ pri stole.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="printSeating" ${seatedN ? "" : "disabled"}>Tlačiť</button><button class="btn" type="button" data-act="addSeatTables">+ Viac stolov</button><button class="btn primary" type="button" data-act="addSeatTable">+ Stôl</button></div></div>
+    <p class="seat-sum no-print">Usadení <b>${seatedN}</b> z ${people.length} · stoly ${S.seatTables.length} · miesta ${places}${places && places < people.length ? ` · <span class="crit-t">chýba ${people.length - places} ${plural(people.length - places, "miesto", "miesta", "miest")}</span>` : ""}</p>
+    <div class="seat-wrap no-print">${side}<div class="seat-tables">${S.seatTables.map(card).join("") || `<div class="list"><div class="empty">Zatiaľ žiadne stoly.<br><button class="btn primary" type="button" data-act="addSeatTables">Pridať stoly</button></div></div>`}</div></div>
+    ${seatSel.size ? `<div class="seat-bar no-print" role="status"><span>Vybraní: <b>${seatSel.size}</b> – ťuknite na „Posadiť sem“ pri stole</span><span style="display:flex;gap:8px">${[...seatSel].some(k => { const x = allPeople().find(y => seatKey(y.g, y.p) === k); return x && seatTable(x.p.seat); }) ? `<button class="btn sm" type="button" data-act="seatClear">Postaviť od stola</button>` : ""}<button class="btn sm ghost" type="button" data-act="seatCancel">Zrušiť výber</button></span></div>` : ""}
+    <div class="print-only"><h2>Zasadací poriadok – ${esc(nameA())} &amp; ${esc(nameB())}</h2><div class="pr-grid">${printTables}</div>
+      <h2 class="pr-break">Kto kde sedí</h2><table class="pr-alpha"><tbody>${alpha.map(([n, t]) => `<tr><td>${esc(n)}</td><td>${esc(t)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function seatTableForm(t) {
+  const isNew = !t;
+  openForm({
+    title: isNew ? "Nový stôl" : "Upraviť stôl",
+    values: t || { name: `Stôl ${S.seatTables.length + 1}`, seats: 8 },
+    fields: [{ k: "name", label: "Názov", req: true, ph: "napr. Hlavný stôl, Stôl 3" }, { k: "seats", label: "Počet miest", type: "number" }],
+    onSave: v => { v.seats = Math.max(1, Math.round(num(v.seats)) || 8); if (isNew) S.seatTables.push({ id: uid("st"), ...v }); else Object.assign(t, v); },
+    onDelete: isNew ? null : () => { S.guests.forEach(g => g.people.forEach(p => { if (p.seat === t.id) delete p.seat; })); S.seatTables = S.seatTables.filter(x => x !== t); }
+  });
+}
+function addSeatTablesForm() {
+  openForm({
+    title: "Pridať stoly", values: { count: 5, seats: 8 },
+    fields: [{ k: "count", label: "Počet stolov", type: "number" }, { k: "seats", label: "Miest pri každom stole", type: "number" }],
+    hint: "Stoly sa očíslujú (Stôl 1, Stôl 2, …). Názov a počet miest zmeníte ťuknutím na stôl.",
+    saveLabel: "Pridať",
+    onSave: v => {
+      const n = Math.min(50, Math.max(1, Math.round(num(v.count)))), seats = Math.max(1, Math.round(num(v.seats)) || 8);
+      let k = 0; // prvé voľné čísla
+      for (let i = 0; i < n; i++) { k++; while (S.seatTables.some(t => t.name === `Stôl ${k}`)) k++; S.seatTables.push({ id: uid("st"), name: `Stôl ${k}`, seats }); }
+    }
+  });
+}
+function seatPeople(tableId) {
+  const keys = [...seatSel];
+  S.guests.forEach(g => g.people.forEach(p => { if (keys.includes(seatKey(g, p))) { if (tableId) p.seat = tableId; else delete p.seat; } }));
+  seatSel.clear(); save(); render();
+}
+
 /* ---------- Ponuky: porovnanie sál a dodávateľov ---------- */
 const OFFER_STATUS = [["tip", "Tip"], ["oslovene", "Oslovené"], ["ponuka", "Ponuka prišla"], ["obhliadka", "Obhliadka / stretnutie"], ["vybrane", "Vybrané"], ["zamietnute", "Zamietnuté"]];
 const OFFER_UNITS = [["spolu", "Spolu"], ["osoba", "Na osobu"]];
@@ -953,7 +1036,7 @@ function vGuests() {
   const groups = groupList(S.guests);
   const q = ui.guestQ.trim().toLowerCase();
   let list = S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk"));
-  if (q) list = list.filter(g => [g.name, g.group, g.prefs, g.note, g.table, g.phone, ...g.people.map(p => `${p.name} ${p.allergies}`)].join(" ").toLowerCase().includes(q));
+  if (q) list = list.filter(g => [g.name, g.group, g.prefs, g.note, seatNamesOf(g), g.phone, ...g.people.map(p => `${p.name} ${p.allergies}`)].join(" ").toLowerCase().includes(q));
   if (ui.guestSide !== "all") list = list.filter(g => (g.side || "AB") === ui.guestSide);
   if (ui.guestRsvp !== "all") list = list.filter(g => g.people.some(p => effRsvp(g, p) === ui.guestRsvp));
   if (ui.guestGroup !== "all") list = list.filter(g => groupKey(g) === ui.guestGroup);
@@ -1022,7 +1105,7 @@ function vGuests() {
       <td><select class="cell st" id="gr-${esc(g.id)}" data-guest="${esc(g.id)}" data-k="rsvp" aria-label="Odpoveď rodiny ${esc(g.name)}">${opt(RSVP, g.rsvp || "neodoslane")}</select></td>
       <td class="ro small muted" colspan="4" style="white-space:normal">${esc(g.prefs)}</td>
       <td class="ro">${g.lodging ? `<span class="pill sage">${num(g.nights) ? num(g.nights) + " " + plural(num(g.nights), "noc", "noci", "nocí") : "ubyt."}</span>` : ""}${g.transport ? ` <span class="pill line">odvoz</span>` : ""}</td>
-      <td><input class="cell" id="gt-${esc(g.id)}" data-guest="${esc(g.id)}" data-k="table" value="${esc(g.table)}" placeholder="–" aria-label="Stôl" style="min-width:56px;width:64px"></td>
+      <td class="ro small">${seatNamesOf(g) ? `<a href="#stoly">${esc(seatNamesOf(g))}</a>` : `<a class="muted" href="#stoly" aria-label="Usadiť v zasadacom poriadku">–</a>`}</td>
     </tr>`;
   };
   const pRow = (g, p, i) => {
@@ -1310,7 +1393,6 @@ function guestForm(g) {
       { k: "group", label: "Skupina", ph: "rodina, kamaráti, práca…", list: groups },
       { k: "invMode", label: "Pozvánky", type: "select", options: INV_MODES, def: "auto", full: true },
       { k: "rsvp", label: "Odpoveď za celú pozvánku", type: "select", options: RSVP },
-      { k: "table", label: "Stôl" },
       peopleField(people),
       { k: "prefs", label: "Preferencie", full: true, ph: "sedieť pri…, nepijú alkohol, obľúbená pesnička" },
       { k: "phone", label: "Telefón" },
@@ -1455,7 +1537,7 @@ const xnum = n => Math.round(num(n) * 100) / 100;
 const yes = v => v ? "áno" : "";
 function excelSheets() {
   const guests = [["Pozvánka", "Pozvánky", "Meno", "Dospelý / dieťa", "Vek", "Odpoveď", "Menu", "Porcia", "Alergie / diéta", "Alkohol", "Strana", "Skupina", "Stôl", "Preferencie", "Telefón", "E-mail", "Ubytovanie", "Noci", "Odvoz", "Dar", "Poznámka"]];
-  S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk")).forEach(g => g.people.forEach((p, i) => guests.push([g.name, invMode(g) === "individualne" ? "individuálna" : "spoločná", personName(g, p, i), p.kid ? "dieťa" : "dospelý", p.kid && String(p.age ?? "").trim() !== "" ? num(p.age) : "", lbl(RSVP, effRsvp(g, p)), lbl(MENU, p.menu || "standard"), lbl(PORTIONS, p.portion || "cela"), p.allergies, drinkLabel(p), sideName(g.side || "AB"), g.group, g.table, g.prefs, g.phone, g.email, yes(g.lodging), num(g.nights) || "", yes(g.transport), g.gift, g.note])));
+  S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk")).forEach(g => g.people.forEach((p, i) => guests.push([g.name, invMode(g) === "individualne" ? "individuálna" : "spoločná", personName(g, p, i), p.kid ? "dieťa" : "dospelý", p.kid && String(p.age ?? "").trim() !== "" ? num(p.age) : "", lbl(RSVP, effRsvp(g, p)), lbl(MENU, p.menu || "standard"), lbl(PORTIONS, p.portion || "cela"), p.allergies, drinkLabel(p), sideName(g.side || "AB"), g.group, (seatTable(p.seat) || {}).name || "", g.prefs, g.phone, g.email, yes(g.lodging), num(g.nights) || "", yes(g.transport), g.gift, g.note])));
   const budget = [["Kategória", "Položka", "Dodávateľ", "Kontakt", "Kto platí", "Odhad €", "Cena €", "Zaplatené €", "Zostáva €", "Termín platby", "Stav", "Poznámka"]];
   S.budgetCats.forEach(c => S.budget.filter(e => e.catId === c.id).forEach(e => budget.push([c.name, e.name, e.vendor, e.contact, lbl(PAYERS, e.payer || "my"), xnum(e.planned), xnum(e.actual), xnum(e.paid), xnum(left(e)), fmtD(e.due), lbl(EXP_STATUS, e.status), e.note])));
   const tasks = [["Sekcia", "Úloha", "Kto má na starosti", "Kedy", "Termín", "Hotové", "Poznámka"]];
@@ -1465,7 +1547,9 @@ function excelSheets() {
   sortedTimeline().forEach(h => timeline.push([h.time, h.end, h.title, h.desc, h.place, h.who, lbl(KINDS, h.kind || "ine")]));
   const offers = [["Kategória", "Názov", "Stav", "Cena €", "Cena je", "Kapacita", "Voľné termíny", "Kontakt", "Web", "Čo je v cene", "Plusy", "Mínusy", `Hodnotenie ${nameA()}`, `Hodnotenie ${nameB()}`, "Poznámka"]];
   S.offers.forEach(o => offers.push([offerCat(o), o.name, lbl(OFFER_STATUS, o.status || "tip"), num(o.price) ? xnum(o.price) : "", lbl(OFFER_UNITS, o.unit || "spolu"), num(o.capacity) || "", o.dates, o.contact, o.web, o.includes, lines(o.pros).join("; "), lines(o.cons).join("; "), num(o.rateA) || "", num(o.rateB) || "", o.note]));
-  const sheets = [["Hostia", guests], ["Rozpočet", budget], ["Ponuky", offers], ["Checklist", tasks], ["Harmonogram", timeline]];
+  const seating = [["Stôl", "Meno", "Pozvánka", "Dospelý / dieťa", "Menu", "Alergie / diéta"]];
+  S.seatTables.forEach(t => allPeople().filter(x => x.p.seat === t.id && x.r !== "nepride").forEach(x => seating.push([t.name, personName(x.g, x.p, x.i), x.g.name, x.p.kid ? "dieťa" : "dospelý", lbl(MENU, x.p.menu || "standard"), x.p.allergies])));
+  const sheets = [["Hostia", guests], ["Zasadací poriadok", seating], ["Rozpočet", budget], ["Ponuky", offers], ["Checklist", tasks], ["Harmonogram", timeline]];
   S.tables.forEach(t => sheets.push([t.title || "Tabuľka", [t.columns.map(c => c.name), ...t.rows.map(r => t.columns.map(c => { const v = r.cells[c.id]; return c.type === "check" ? yes(v) : c.type === "number" ? (v === "" || v == null ? "" : xnum(v)) : c.type === "date" ? fmtD(v) : v; }))]]));
   return sheets;
 }
@@ -1571,6 +1655,15 @@ document.addEventListener("click", ev => {
     case "applyPlan": applyWeeklyPlan(); break;
     case "moveLate": moveLate(); break;
     case "askWho": askWho(); break;
+    case "seatPick": { const k = el.dataset.v; if (seatSel.has(k)) seatSel.delete(k); else seatSel.add(k); render(); break; }
+    case "seatPickInv": { const g = S.guests.find(x => x.id === id); const free = g.people.filter(p => !seatTable(p.seat) && effRsvp(g, p) !== "nepride").map(p => seatKey(g, p)); const all = free.every(k => seatSel.has(k)); free.forEach(k => all ? seatSel.delete(k) : seatSel.add(k)); render(); break; }
+    case "seatHere": seatPeople(id); break;
+    case "seatClear": seatPeople(null); break;
+    case "seatCancel": seatSel.clear(); render(); break;
+    case "addSeatTable": seatTableForm(); break;
+    case "addSeatTables": addSeatTablesForm(); break;
+    case "editSeatTable": seatTableForm(seatTable(id)); break;
+    case "printSeating": window.print(); break;
     case "openFile": openFile(el.dataset.path); break;
     case "delFile": delFile(el.dataset.col, id, el.dataset.f); break;
     case "setMe": { try { localStorage.setItem(ME_KEY, el.dataset.v); if (!seenAt()) setSeen(); } catch (e) { } closeModal(); render(); toast(`Toto zariadenie patrí: ${el.dataset.v === "A" ? nameA() : nameB()}`); break; }
