@@ -48,7 +48,7 @@ async function encrypt(p256dh: string, authSecret: string, payload: string) {
   return cat(salt, new Uint8Array([0, 0, 16, 0]), new Uint8Array([asPub.length]), asPub, ct);
 }
 type Sub = { endpoint: string; p256dh: string; auth: string; who: string; tz: string | null; hour: number | null; prefs: Record<string, boolean> | null;
-  last_daily: string | null; last_change_at: number | null; last_change_sent: string | null };
+  last_daily: string | null; last_change_at: number | null; last_change_sent: string | null; last_rsvp_at: string | null; created_at: string };
 type Msg = { title: string; body: string; url: string; tag: string };
 // vráti false, ak zariadenie už odber nemá (vtedy sa zmaže)
 async function send(sub: Sub, msg: Msg) {
@@ -120,9 +120,11 @@ function changes(S: Data, entries: { act: string; col: string }[], partner: stri
 
 // ---------- spracovanie ----------
 async function run(mode: "cron" | "change", now: Date) {
-  const [{ data: row }, { data: subs }] = await Promise.all([
+  const [{ data: row }, { data: subs }, { data: answers }, { data: invites }] = await Promise.all([
     admin.from("planner").select("data").eq("id", "main").maybeSingle(),
     admin.from("push_subs").select("*"),
+    admin.from("rsvp_answers").select("token, answers, at"),   // ak tabuľka ešte neexistuje, vráti chybu a data = null
+    admin.from("rsvp_invites").select("token, title"),
   ]);
   const S = (row?.data || {}) as Data;
   let sent = 0;
@@ -130,13 +132,22 @@ async function run(mode: "cron" | "change", now: Date) {
     const prefs = { weekly: true, pay: true, changes: true, ...(sub.prefs || {}) };
     const upd: Record<string, unknown> = {};
     let alive = true;
-    // zmeny od partnera (najviac raz za hodinu)
+    // zmeny od partnera a nové odpovede hostí (spolu najviac raz za hodinu)
     if (prefs.changes) {
-      const fresh = (S.log || []).filter((l) => l.by && l.by !== sub.who && num(l.at) > num(sub.last_change_at));
+      const partner = sub.who === "A" ? "B" : "A";
+      const fresh = (S.log || []).filter((l) => l.by === partner && num(l.at) > num(sub.last_change_at));
+      const since = Date.parse(sub.last_rsvp_at || sub.created_at || "1970-01-01");
+      const replies = (answers || []).filter((a) => Date.parse(a.at) > since);
       const quiet = !sub.last_change_sent || now.getTime() - Date.parse(sub.last_change_sent) >= 3600e3;
-      if (fresh.length && quiet) {
-        alive = await send(sub, changes(S, fresh, fresh[fresh.length - 1].by)); sent++;
-        upd.last_change_at = Math.max(...fresh.map((l) => num(l.at))); upd.last_change_sent = now.toISOString();
+      if ((fresh.length || replies.length) && quiet) {
+        const parts: string[] = [];
+        if (fresh.length) parts.push(changes(S, fresh, partner).body);
+        if (replies.length) parts.push("Odpovede hostí: " + replies.map((a) => { const ps = (a.answers?.people || []) as { rsvp: string }[]; const y = ps.filter((p) => p.rsvp === "pride").length, n = ps.length - y;
+          return `${(invites || []).find((i) => i.token === a.token)?.title || "pozvánka"} (${[y ? `${y} ${plural(y, "príde", "prídu", "príde")}` : "", n ? `${n} ${plural(n, "nepríde", "neprídu", "nepríde")}` : ""].filter(Boolean).join(", ")})`; }).join("; ") + ".");
+        alive = await send(sub, { title: replies.length && !fresh.length ? "Nové odpovede hostí" : "Zmeny v plánovači", body: parts.join(" "), url: APP + "#prehlad", tag: "changes" }); sent++;
+        if (fresh.length) upd.last_change_at = Math.max(...fresh.map((l) => num(l.at)));
+        if (replies.length) upd.last_rsvp_at = new Date(Math.max(...replies.map((a) => Date.parse(a.at)))).toISOString();
+        upd.last_change_sent = now.toISOString();
       }
     }
     // ranné upozornenia

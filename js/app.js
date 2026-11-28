@@ -179,8 +179,9 @@ const stripMeta = it => { const { by, at, ...rest } = it; return JSON.stringify(
 const snapshot = () => Object.fromEntries(TRACK.map(([c]) => [c, new Map((S[c] || []).map(it => [it.id, stripMeta(it)]))]));
 let tracked = snapshot();
 const trackReset = () => { tracked = snapshot(); };
+let trackAs = ""; // napr. "G" = hosť (odpoveď cez odkaz)
 function trackChanges() {
-  const who = me(), now = Date.now(), cur = snapshot(), add = [];
+  const who = trackAs || me(), now = Date.now(), cur = snapshot(), add = [];
   TRACK.forEach(([c, f]) => {
     const prev = tracked[c] || new Map();
     (S[c] || []).forEach(it => {
@@ -264,7 +265,7 @@ async function push() {
   try {
     const { data: rows, error } = await sync.client.from("planner").update({ data, version: sync.version + 1, updated_at: new Date().toISOString() }).eq("id", ROW).eq("version", sync.version).select("version");
     if (error) throw error;
-    if (rows.length) { storeBase(rows[0].version, data); if (!sync.dirty) setStatus("ok"); notifyChangeSoon(); }
+    if (rows.length) { storeBase(rows[0].version, data); if (!sync.dirty) setStatus("ok"); notifyChangeSoon(); publishInvitesSoon(); }
     else await pull(); // partner uložil skôr – zlúčiť a skúsiť znova
   } catch (e) {
     sync.dirty = true; setStatus("offline");
@@ -333,9 +334,10 @@ async function startSync(cfg) {
     if (!same(S, sync.base)) queuePush(); else setStatus("ok");
     render();
     syncPushDevice();
+    pullAnswers(); publishInvites();
     client.channel("planner").on("postgres_changes", { event: "UPDATE", schema: "public", table: "planner", filter: `id=eq.${ROW}` },
       p => { if (p.new && p.new.version !== sync.version && !sync.pushing) pull(); }).subscribe();
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") pull(); });
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pull(); pullAnswers(); } });
     window.addEventListener("online", () => { pull(); push(); });
     document.addEventListener("focusout", () => setTimeout(() => { if (sync.pendingRemote && !isEditing()) pull(); }, 50));
   } catch (e) {
@@ -429,7 +431,7 @@ function stats() {
 }
 
 /* ---------- vykreslenie ---------- */
-const tab = () => { const h = (location.hash || "").slice(1); return h === "nahlad" || TABS.some(t => t[0] === h) ? h : "prehlad"; };
+const tab = () => { const h = (location.hash || "").slice(1); return h === "nahlad" || h === "qr" || TABS.some(t => t[0] === h) ? h : "prehlad"; };
 let renderQueued = false;
 function renderSoon() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 0); }
 
@@ -440,7 +442,7 @@ function render() {
   const t = tab();
   document.body.classList.toggle("is-preview", t === "nahlad");
   renderHero(); renderNav(); renderFoot();
-  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, stoly: vSeating, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
+  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, stoly: vSeating, qr: vQr, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
   $("view").innerHTML = views[t]();
   hydrateFiles();
   if (fid) { const el = $(fid); if (el) { el.focus(); if (sel && el.setSelectionRange) try { el.setSelectionRange(sel[0], sel[1]); } catch (e) { } } }
@@ -492,7 +494,7 @@ const ICON = {
 };
 const MOBILE_TABS = [["prehlad", "Prehľad", "home"], ["checklist", "Úlohy", "check"], ["rozpocet", "Rozpočet", "euro"], ["hostia", "Hostia", "people"]];
 function renderNav() {
-  const t = tab() === "nahlad" ? "harmonogram" : tab();
+  const t = tab() === "nahlad" ? "harmonogram" : tab() === "qr" ? "hostia" : tab();
   const s = stats();
   const counts = { checklist: s.total - s.done, hostia: s.invited - s.no };
   // mobil: spodná lišta (ostatné sekcie sú v „Viac“)
@@ -590,7 +592,7 @@ function vOverview() {
       <div class="foot2">${s.wait ? `<span class="pill">Čaká na odpoveď ${s.wait}</span>` : ""}${s.invTotal ? `<span class="pill ${s.invSent === s.invTotal ? "sage" : "line"}">Rozdané pozvánky ${s.invSent}/${s.invTotal}</span>` : ""}${!S.guests.length ? `<a class="btn sm" href="#hostia">Pridať hostí</a>` : ""}</div></div>
   </section>
   <section class="cols">
-    <div>${changesCard()}<div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
+    <div>${changesCard()}${rsvpCard()}<div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
       <div class="weeknav"><button class="btn sm icon" type="button" data-act="week" data-v="-1" aria-label="Predchádzajúci týždeň">‹</button>
         <div class="wk" aria-live="polite"><b>${ui.week === 0 ? "Tento týždeň" : ui.week === 1 ? "Budúci týždeň" : ui.week === -1 ? "Minulý týždeň" : "Týždeň"}</b> <span>${esc(weekTitle(wkSt))}</span></div>
         <button class="btn sm icon" type="button" data-act="week" data-v="1" aria-label="Ďalší týždeň">›</button>${ui.week ? `<button class="btn sm ghost" type="button" data-act="week" data-v="0">Dnes</button>` : ""}</div>
@@ -839,6 +841,122 @@ async function delFile(col, id, fid) {
 function dropFiles(items) {
   const paths = [].concat(...[].concat(items).map(it => filesOf(it).flatMap(f => [f.path, f.thumb]))).filter(Boolean);
   if (paths.length && sync.client) sync.client.storage.from(BUCKET).remove(paths).catch(() => { });
+}
+
+/* ---------- Online odpovede hostí (supabase/rsvp.sql, funkcia „rsvp“, odpoved.html) ----------
+   Pozvánka dostane náhodný kľúč g.rsvpToken; plánovač zverejní do rsvp_invites len to, čo hosť uvidí
+   (názov, mená osôb, termín, údaje o svadbe). Odpovede z rsvp_answers sa zapíšu do Hostí (g.rsvpAt). */
+const QR_SRC = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";
+const QR_SRI = "sha384-mZT2gIty7ZDdOGkxfP6joZcYdMW1Jvj9dRlfpTmaJAKKXTqzygtB22k7FLe+KZC1";
+const RSVP_SEEN = "svadba-videne-odpovede";
+const newToken = () => { const b = crypto.getRandomValues(new Uint8Array(16)); return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const rsvpUrl = g => new URL(`odpoved.html#k=${g.rsvpToken}`, location.origin + location.pathname.replace(/[^/]*$/, "")).href;
+const rsvpDeadline = () => { const W = wDate(); return W ? iso(new Date(W.getFullYear(), W.getMonth() - 1, W.getDate())) : null; };
+const rsvpSeen = () => { try { return Number(localStorage.getItem(RSVP_SEEN)) || 0; } catch (e) { return 0; } };
+function invitePayload(g) {
+  const st = S.settings;
+  return { token: g.rsvpToken, guest_id: g.id, title: g.name || "Pozvánka", people: g.people.map((p, i) => ({ id: p.id, name: personName(g, p, i) || `Hosť ${i + 1}`, kid: !!p.kid })),
+    deadline: rsvpDeadline(), couple: { nameA: nameA(), nameB: nameB(), date: st.date || "", time: st.time || "", ceremony: st.ceremony || "", venue: st.venue || "" } };
+}
+// zverejniť zmenené pozvánky (a zmazať tie, ktorých pozvánka už neexistuje)
+let rsvpPubTimer;
+const publishInvitesSoon = () => { clearTimeout(rsvpPubTimer); rsvpPubTimer = setTimeout(publishInvites, 5000); };
+async function publishInvites() {
+  if (!sync.client || !S.guests.some(g => g.rsvpToken)) return true;
+  let pub = {}; try { pub = JSON.parse(localStorage.getItem("svadba-odkazy") || "{}"); } catch (e) { }
+  const rows = S.guests.filter(g => g.rsvpToken).map(invitePayload);
+  const changed = rows.filter(r => pub[r.token] !== JSON.stringify(r));
+  if (changed.length) {
+    const { error } = await sync.client.from("rsvp_invites").upsert(changed.map(r => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: "token" });
+    if (error) return false;
+    changed.forEach(r => { pub[r.token] = JSON.stringify(r); });
+  }
+  const { data } = await sync.client.from("rsvp_invites").select("token");
+  const keep = new Set(rows.map(r => r.token));
+  const gone = (data || []).map(r => r.token).filter(t => !keep.has(t));
+  if (gone.length) await sync.client.from("rsvp_invites").delete().in("token", gone);
+  try { localStorage.setItem("svadba-odkazy", JSON.stringify(pub)); } catch (e) { }
+  return true;
+}
+// prevziať nové odpovede hostí do Hostí
+async function pullAnswers() {
+  if (!sync.client) return;
+  const { data, error } = await sync.client.from("rsvp_answers").select("guest_id, answers, at");
+  if (error || !data) return;
+  let n = 0;
+  data.forEach(r => {
+    const g = S.guests.find(x => x.id === r.guest_id), at = Date.parse(r.at), a = r.answers || {};
+    if (!g || num(g.rsvpAt) >= at) return;
+    (a.people || []).forEach(x => {
+      const p = g.people.find(y => y.id === x.id); if (!p) return;
+      if (x.rsvp) p.rsvp = x.rsvp;
+      if (x.menu) p.menu = x.menu;
+      p.allergies = x.allergies || "";
+      if (!p.kid) p.drinks = Array.isArray(x.drinks) ? x.drinks : [];
+    });
+    g.rsvp = g.people.some(p => p.rsvp === "pride") ? "pride" : "nepride";
+    g.lodging = !!a.lodging; g.nights = a.lodging ? (a.nights || 1) : ""; g.transport = !!a.transport;
+    g.rsvpNote = a.note || ""; g.rsvpAt = at;
+    n++;
+  });
+  if (n) { trackAs = "G"; save(); trackAs = ""; render(); }
+}
+function rsvpCard() {
+  const list = S.guests.filter(g => num(g.rsvpAt) > rsvpSeen()).sort((a, b) => b.rsvpAt - a.rsvpAt);
+  if (!list.length) return "";
+  const line = g => { const yes = g.people.filter(p => effRsvp(g, p) === "pride").length, no = g.people.length - yes;
+    return `<li><span><b>${esc(g.name)}</b> – ${yes ? `${yes} ${plural(yes, "príde", "prídu", "príde")}` : ""}${yes && no ? ", " : ""}${no ? `${no} ${plural(no, "nepríde", "neprídu", "nepríde")}` : ""}${g.rsvpNote ? `<br><span class="muted">„${esc(g.rsvpNote)}“</span>` : ""}</span><span class="muted small">${esc(whenTxt(g.rsvpAt))}</span></li>`; };
+  return `<section class="card pad changes" aria-labelledby="rsTitle"><div class="ch-h"><h2 id="rsTitle">Nové odpovede od hostí</h2><button class="btn sm" type="button" data-act="seenRsvp">Videl${fem(me())} som</button></div>
+    <ul class="ch-list">${list.slice(0, 8).map(line).join("")}${list.length > 8 ? `<li class="muted small">a ďalších ${list.length - 8}</li>` : ""}</ul></section>`;
+}
+async function rsvpLinks() {
+  if (!sync.client) { toast("Odkazy pre hostí fungujú len s pripojením k spoločnej databáze."); return; }
+  let added = 0;
+  S.guests.forEach(g => { if (!g.rsvpToken) { g.rsvpToken = newToken(); added++; } });
+  if (added) save();
+  historyShell(`<p class="muted">Načítavam…</p>`); $("modalTitle").textContent = "Odkazy na odpoveď";
+  const ok = await publishInvites();
+  if (!modalOpen) return;
+  if (!ok) { $("modal").querySelector("p").outerHTML = `<p class="err">Odkazy sa nepodarilo zverejniť. Je v Supabase spustený súbor supabase/rsvp.sql?</p>`; return; }
+  const dl = rsvpDeadline();
+  const rows = S.guests.slice().sort((a, b) => a.name.localeCompare(b.name, "sk")).map(g => `<div class="row r2"><div><span class="t" style="cursor:default">${esc(g.name)}</span><span class="sub">${g.rsvpAt ? `Odpovedali ${esc(whenTxt(g.rsvpAt))}` : "Zatiaľ bez odpovede"}</span></div>
+    <div class="meta"><button class="btn sm" type="button" data-act="rsvpCopy" data-id="${esc(g.id)}">Kopírovať</button>${navigator.share ? `<button class="btn sm" type="button" data-act="rsvpShare" data-id="${esc(g.id)}">Poslať</button>` : ""}</div></div>`).join("");
+  $("modal").innerHTML = `<h2 id="modalTitle">Odkazy na odpoveď</h2>
+    <p class="muted small">Každá pozvánka má vlastný odkaz. Hosť v ňom vidí len svoje mená a potvrdí účasť, menu, alergie, alkohol, ubytovanie a odvoz${dl ? ` do ${esc(fmtD(dl))}` : ""}. Odpovede sa samy zapíšu do Hostí.${dl ? "" : " Termín sa nastaví mesiac pred svadbou, keď zadáte dátum svadby."}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0"><a class="btn primary" href="#qr" data-act="closeModal">QR kódy na tlač</a></div>
+    <div class="list hist">${rows}</div>
+    <div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zavrieť</button></div></div>`;
+}
+async function rsvpCopy(g) {
+  try { await navigator.clipboard.writeText(rsvpUrl(g)); toast(`Odkaz pre „${g.name}“ je skopírovaný`); }
+  catch (e) { prompt("Skopírujte odkaz:", rsvpUrl(g)); }
+}
+function rsvpShare(g) {
+  const c = S.settings, text = `Ahoj, pozývame vás na našu svadbu${c.date ? ` ${fmtD(c.date)}` : ""}. Potvrďte nám, prosím, účasť tu:`;
+  navigator.share({ title: `Svadba ${nameA()} & ${nameB()}`, text, url: rsvpUrl(g) }).catch(() => { });
+}
+let qrLoading = null;
+function loadQr() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  if (!qrLoading) qrLoading = new Promise((res, rej) => {
+    const sc = document.createElement("script"); sc.src = QR_SRC; sc.integrity = QR_SRI; sc.crossOrigin = "anonymous";
+    sc.onload = () => window.qrcode ? res(window.qrcode) : rej(new Error("qr")); sc.onerror = () => { qrLoading = null; sc.remove(); rej(new Error("qr")); };
+    document.head.appendChild(sc);
+  });
+  return qrLoading;
+}
+function vQr() {
+  const list = S.guests.filter(g => g.rsvpToken).sort((a, b) => a.name.localeCompare(b.name, "sk"));
+  const dl = rsvpDeadline();
+  setTimeout(async () => {
+    try { const q = await loadQr(); document.querySelectorAll(".qr-img[data-url]").forEach(el => { const c = q(0, "M"); c.addData(el.dataset.url); c.make(); el.innerHTML = c.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); }); }
+    catch (e) { toast("QR kódy sa nepodarilo pripraviť. Skontrolujte pripojenie na internet."); }
+  }, 0);
+  return `<div class="page-head no-print"><div><h2>QR kódy na pozvánky</h2><p>Vytlačte, vystrihnite a vložte do pozvánok. Každý kód patrí jednej pozvánke.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn" href="#hostia">Späť na hostí</a><button class="btn primary" type="button" data-act="printSeating" ${list.length ? "" : "disabled"}>Tlačiť</button></div></div>
+    ${list.length ? `<div class="qr-grid">${list.map(g => `<div class="qr-card"><div class="qr-img" data-url="${esc(rsvpUrl(g))}" role="img" aria-label="QR kód pre ${esc(g.name)}"></div>
+      <div class="qr-t">${esc(g.name)}</div><div class="qr-s">Potvrďte účasť${dl ? ` do ${esc(fmtD(dl))}` : ""}: naskenujte kód fotoaparátom</div></div>`).join("")}</div>`
+      : `<div class="list"><div class="empty">Najprv v Hostiach otvorte „Odkazy na odpoveď“, tým sa odkazy vytvoria.</div></div>`}`;
 }
 
 /* ---------- Zasadací poriadok ----------
@@ -1160,7 +1278,7 @@ function vGuests() {
     </tr>`;
   };
   return `<div class="page-head"><div><h2>Hostia</h2><p>Rodinu alebo pár zapíšte ako jednu pozvánku a pridajte do nej osoby. Menu, porciu a alergie meníte pri každej osobe.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="xlsx">Stiahnuť do Excelu</button><button class="btn primary" type="button" data-act="addGuest">+ Pridať pozvánku</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="rsvpLinks" ${S.guests.length ? "" : "disabled"}>Odkazy na odpoveď</button><button class="btn" type="button" data-act="xlsx">Stiahnuť do Excelu</button><button class="btn primary" type="button" data-act="addGuest">+ Pridať pozvánku</button></div></div>
   <div class="sumgrid">
     <div><div class="k">Na zozname</div><div class="v">${s.invited}</div></div>
     <div><div class="k">Príde</div><div class="v sage">${s.yes}</div></div>
@@ -1430,6 +1548,7 @@ function guestForm(g) {
       { k: "invMode", label: "Pozvánky", type: "select", options: INV_MODES, def: "auto", full: true },
       { k: "rsvp", label: "Odpoveď za celú pozvánku", type: "select", options: RSVP },
       peopleField(people),
+      ...(g && (g.rsvpAt || g.rsvpNote) ? [{ k: "_rsvp", type: "custom", full: true, render: () => `<div class="hint" style="margin:0">Odpovedali cez odkaz ${esc(whenTxt(g.rsvpAt))}.${g.rsvpNote ? `<br>Odkaz pre vás: „${esc(g.rsvpNote)}“` : ""}</div>`, read: () => ({}) }] : []),
       { k: "prefs", label: "Preferencie", full: true, ph: "sedieť pri…, nepijú alkohol, obľúbená pesnička" },
       { k: "phone", label: "Telefón" },
       { k: "email", label: "E-mail" },
@@ -1771,6 +1890,10 @@ document.addEventListener("click", ev => {
     case "printSeating": window.print(); break;
     case "openFile": openFile(el.dataset.path); break;
     case "notifOn": notifOn(); break;
+    case "rsvpLinks": rsvpLinks(); break;
+    case "rsvpCopy": rsvpCopy(S.guests.find(g => g.id === id)); break;
+    case "rsvpShare": rsvpShare(S.guests.find(g => g.id === id)); break;
+    case "seenRsvp": try { localStorage.setItem(RSVP_SEEN, String(Date.now())); } catch (e) { } render(); break;
     case "notifOff": notifOff(); break;
     case "notifTest": notifTest(); break;
     case "delFile": delFile(el.dataset.col, id, el.dataset.f); break;

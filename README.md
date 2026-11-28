@@ -69,6 +69,8 @@ Aby ste plánovač upravovali dvaja z rôznych zariadení, dáta sa ukladajú do
 
 **Upozornenia na telefón** (súhrn týždňa v pondelok 8:00, platby 3 dni vopred, zmeny od partnera): v **Database → Extensions** zapnite `pg_cron` a `pg_net`; nasaďte funkciu `notify` (obsah `supabase/functions/notify/index.ts`, **Verify JWT** vypnuté); do **Secrets** pridajte `VAPID_PUBLIC`, `VAPID_PRIVATE` a `CRON_SECRET`; spustite `supabase/notify.sql` (s doplneným `CRON_SECRET`). Na telefóne potom **Nastavenia → Zapnúť upozornenia** (na iPhone len v plánovači pridanom na plochu). Verejný kľúč `VAPID_PUBLIC` je aj v `js/app.js`.
 
+**Online odpovede hostí:** spustite `supabase/rsvp.sql` a nasaďte funkciu `rsvp` (obsah `supabase/functions/rsvp/index.ts`, **Verify JWT** vypnuté). V záložke Hostia potom **Odkazy na odpoveď** vytvorí každej pozvánke osobný odkaz (Kopírovať / Poslať) a **QR kódy na tlač**. Hosť na `odpoved.html` vidí len svoju pozvánku a potvrdí účasť, menu, alergie, alkohol, ubytovanie a odvoz do mesiaca pred svadbou; odpoveď sa sama zapíše do Hostí.
+
 **Zmena kódu:** v Supabase zmeňte secret `UNLOCK_PIN`. Zapamätané zariadenia ostanú odomknuté.
 
 **Zmena hesla spoločného účtu a odhlásenie všetkých zariadení** (SQL Editor, doplňte e-mail a nové heslo, potom ho zmeňte aj v secrete `PLANNER_PASSWORD`):
@@ -94,6 +96,9 @@ supabase/unlock.sql – počítadlo pokusov o odomknutie
 supabase/history.sql – história verzií a obnovenie staršieho stavu
 supabase/storage.sql – úložisko príloh (fotky a PDF)
 supabase/notify.sql – zariadenia s upozorneniami a hodinové spúšťanie
+supabase/rsvp.sql – pozvánky a odpovede hostí
+supabase/functions/rsvp/index.ts – odpovede hostí cez osobný odkaz (Edge Function)
+odpoved.html, js/odpoved.js – stránka, kde hosť potvrdí účasť
 supabase/functions/notify/index.ts – upozornenia na telefón (Edge Function)
 supabase/functions/unlock/index.ts – overenie kódu (Edge Function)
 sw.js             – offline režim

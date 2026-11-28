@@ -41,7 +41,11 @@ self.addEventListener("fetch", ev => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  if (req.mode === "navigate" && url.origin === location.origin) {
+  // iné stránky (napr. odpoved.html pre hostí) idú priamo do siete, aby sa neuložili namiesto plánovača
+  const scope = new URL(self.registration.scope);
+  const isApp = url.origin === location.origin && (url.pathname === scope.pathname || url.pathname === scope.pathname + "index.html");
+  if (req.mode === "navigate" && url.origin === location.origin && !isApp) return;
+  if (req.mode === "navigate" && isApp) {
     ev.respondWith((async () => {
       try {
         const res = await fetch(req, { cache: "no-store" });
