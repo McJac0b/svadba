@@ -102,6 +102,7 @@ function migrate(s) {
     s.version = 2;
   }
   if (!Array.isArray(s.offers)) s.offers = [];
+  if (!Array.isArray(s.log)) s.log = [];
   return s;
 }
 function load() {
@@ -113,7 +114,49 @@ function load() {
 }
 let S = load();
 let storageOk = true;
+
+/* ---------- kto čo zmenil ----------
+   Zariadenie si pamätá, komu patrí (A = ženích, B = nevesta). Pri uložení sa porovná stav s posledným
+   známym; zmeneným položkám sa zapíše by/at a do S.log pribudne záznam (posledných 300). */
+const ME_KEY = "svadba-ja", SEEN_KEY = "svadba-videne";
+const me = () => { try { const v = localStorage.getItem(ME_KEY); return v === "A" || v === "B" ? v : ""; } catch (e) { return ""; } };
+const partner = () => me() === "A" ? "B" : me() === "B" ? "A" : "";
+const seenAt = () => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch (e) { return 0; } };
+const setSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch (e) { } };
+const fem = k => k === "B" ? "a" : ""; // pridal / pridala
+const TRACK = [["tasks", "title"], ["guests", "name"], ["budget", "name"], ["offers", "name"], ["timeline", "title"], ["notes", "title"], ["tables", "title"]];
+const stripMeta = it => { const { by, at, ...rest } = it; return JSON.stringify(rest); };
+const snapshot = () => Object.fromEntries(TRACK.map(([c]) => [c, new Map((S[c] || []).map(it => [it.id, stripMeta(it)]))]));
+let tracked = snapshot();
+const trackReset = () => { tracked = snapshot(); };
+function trackChanges() {
+  const who = me(), now = Date.now(), cur = snapshot(), add = [];
+  TRACK.forEach(([c, f]) => {
+    const prev = tracked[c] || new Map();
+    (S[c] || []).forEach(it => {
+      const p = prev.get(it.id);
+      if (p === cur[c].get(it.id)) return;
+      it.by = who; it.at = now;
+      let act = p === undefined ? "add" : "edit";
+      if (c === "tasks" && p !== undefined) { const was = !!JSON.parse(p).done; if (!was && it.done) act = "done"; else if (was && !it.done) act = "undone"; }
+      add.push({ col: c, item: it.id, act, label: String(it[f] || "").slice(0, 80) });
+    });
+    prev.forEach((json, id) => { if (!cur[c].has(id)) add.push({ col: c, item: id, act: "del", label: String(JSON.parse(json)[f] || "").slice(0, 80) }); });
+  });
+  if (add.length) {
+    const log = S.log || (S.log = []);
+    add.forEach(e => {
+      // písanie do tej istej položky = jeden záznam (do 30 minút)
+      const last = e.act === "edit" && log.slice(-20).reverse().find(l => l.item === e.item && l.by === who && (l.act === "edit" || l.act === "add") && now - l.at < 30 * 60000);
+      if (last) { last.at = now; last.label = e.label; } else log.push({ id: uid("l"), at: now, by: who, ...e });
+    });
+    if (log.length > 300) S.log = log.slice(-300);
+  }
+  tracked = cur;
+}
+
 function save(quiet) {
+  trackChanges();
   try { localStorage.setItem(KEY, JSON.stringify(S)); storageOk = true; }
   catch (e) { storageOk = false; toast("Uloženie zlyhalo – stiahnite si zálohu (Export)."); }
   if (!quiet) renderFootSaved();
@@ -194,7 +237,7 @@ async function pull() {
   const merged = sync.base ? merge(sync.base, S, remote) : remote;
   storeBase(row.version, remote);
   const changed = !same(merged, S);
-  S = merged;
+  S = merged; trackReset();
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { }
   if (!same(merged, remote)) queuePush(); else if (!sync.dirty) setStatus("ok");
   if (changed) { render(); toast("Načítané zmeny od partnera"); }
@@ -229,11 +272,11 @@ async function startSync(cfg) {
       const remote = migrate(row.data);
       if (!same(remote, S) && !confirm("V spoločnej databáze už sú dáta.\n\nOK = použiť dáta zo spoločnej databázy (odporúčané)\nZrušiť = prepísať spoločnú databázu dátami z tohto prehliadača")) {
         storeBase(row.version, remote); sync.client = client; queuePush();
-      } else { S = remote; storeBase(row.version, remote); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
+      } else { S = remote; trackReset(); storeBase(row.version, remote); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { } }
     } else {
       // zmeny urobené v tomto prehliadači bez pripojenia sa zlúčia so spoločnou verziou
       const remote = migrate(row.data);
-      S = merge(sync.base, S, remote); storeBase(row.version, remote);
+      S = merge(sync.base, S, remote); trackReset(); storeBase(row.version, remote);
       try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { }
     }
     sync.client = client;
@@ -262,6 +305,8 @@ const ui = {
 const nameA = () => (S.settings.nameA || "Ženích").trim();
 const nameB = () => (S.settings.nameB || "Nevesta").trim();
 const ownerName = o => o === "A" ? `${nameA()} (ženích)` : o === "B" ? `${nameB()} (nevesta)` : "Spolu";
+const isNewForMe = it => !!(it && partner() && it.by === partner() && num(it.at) > seenAt());
+const newPill = it => isNewForMe(it) ? `<span class="pill new" title="Zmenil${fem(partner())} ${esc(partner() === "A" ? nameA() : nameB())}">Nové</span>` : "";
 const ownerShort = o => o === "A" ? nameA() : o === "B" ? nameB() : "Spolu";
 const sideName = s => s === "A" ? nameA() : s === "B" ? nameB() : "Spoloční";
 const whoCls = k => k === "A" ? "groom" : k === "B" ? "bride" : "line"; // ženích modrý, nevesta ružová
@@ -418,6 +463,7 @@ function renderFoot() {
     <button class="btn sm ghost" data-act="export" type="button">Stiahnuť zálohu</button>
     <button class="btn sm ghost" data-act="import" type="button">Načítať zálohu</button>
     <button class="btn sm ghost" data-act="lock" type="button">Zamknúť</button>
+    ${me() ? `<span>Toto zariadenie: ${esc(me() === "A" ? nameA() : nameB())} · <button class="link-btn" type="button" data-act="askWho">zmeniť</button></span>` : ""}
     ${sync.msg ? `<span id="syncInfo" class="sync s-${sync.status}">${esc(sync.msg)}</span>` : ""}`;
 }
 let savedTimer;
@@ -436,8 +482,28 @@ function taskRow(t, opts = {}) {
   return `<div class="row ${t.done ? "done" : ""}">
     <label class="check"><input type="checkbox" id="ck-${esc(t.id)}" data-act="toggleTask" data-id="${esc(t.id)}" ${t.done ? "checked" : ""} aria-label="Hotovo: ${esc(t.title)}"></label>
     <div><button class="t" type="button" data-act="editTask" data-id="${esc(t.id)}">${esc(t.title)}</button>${sub.map(x => `<span class="sub">${esc(x)}</span>`).join("")}</div>
-    <div class="meta"><span class="pill ${own}">${esc(ownerShort(t.owner))}</span>${d ? `<span class="due ${late ? "late" : ""}">${late ? "Po termíne · " : ""}${esc(fmtD(d))}</span>` : `<span class="due">${esc((PHASES.find(p => p.key === t.phase) || PHASES[9]).short)}</span>`}</div>
+    <div class="meta">${newPill(t)}<span class="pill ${own}">${esc(ownerShort(t.owner))}</span>${d ? `<span class="due ${late ? "late" : ""}">${late ? "Po termíne · " : ""}${esc(fmtD(d))}</span>` : `<span class="due">${esc((PHASES.find(p => p.key === t.phase) || PHASES[9]).short)}</span>`}</div>
   </div>`;
+}
+const LOG_VERB = { add: "pridal", edit: "upravil", done: "dokončil", undone: "znovu otvoril", del: "zmazal" };
+const LOG_NOUN = { tasks: ["úlohu", "úlohy", "úloh"], guests: ["pozvánku", "pozvánky", "pozvánok"], budget: ["položku rozpočtu", "položky rozpočtu", "položiek rozpočtu"], offers: ["ponuku", "ponuky", "ponúk"], timeline: ["bod programu", "body programu", "bodov programu"], notes: ["poznámku", "poznámky", "poznámok"], tables: ["tabuľku", "tabuľky", "tabuliek"] };
+function changesCard() {
+  const p = partner(); if (!p) return "";
+  const items = (S.log || []).filter(l => l.by === p && num(l.at) > seenAt()).sort((a, b) => b.at - a.at);
+  if (!items.length) return "";
+  const counts = new Map();
+  items.forEach(l => { const k = l.act + "|" + l.col; counts.set(k, (counts.get(k) || 0) + 1); });
+  const summary = [...counts.entries()].map(([k, n]) => { const [act, col] = k.split("|"); const nn = LOG_NOUN[col] || ["položku", "položky", "položiek"]; return `${LOG_VERB[act]}${fem(p)} ${n} ${plural(n, nn[0], nn[1], nn[2])}`; }).join(", ");
+  const nm = p === "A" ? nameA() : nameB();
+  return `<section class="card pad changes" aria-labelledby="chTitle"><div class="ch-h"><h2 id="chTitle">Čo zmenil${fem(p)} ${esc(nm)}</h2><button class="btn sm" type="button" data-act="seenChanges">Videl${fem(me())} som</button></div>
+    <p class="ch-sum">${esc(nm)} ${esc(summary)}.</p>
+    <ul class="ch-list">${items.slice(0, 8).map(l => `<li><span>${esc(LOG_VERB[l.act] + fem(p))} ${esc((LOG_NOUN[l.col] || ["položku"])[0])}${l.label ? ` „${esc(l.label)}“` : ""}</span><span class="muted small">${esc(whenTxt(l.at))}</span></li>`).join("")}${items.length > 8 ? `<li class="muted small">a ďalších ${items.length - 8}</li>` : ""}</ul></section>`;
+}
+function askWho() {
+  $("modal").innerHTML = `<h2 id="modalTitle">Kto používa toto zariadenie?</h2>
+    <p class="muted">Plánovač si to zapamätá a ukáže vám, čo zmenil partner. Zmeniť to môžete dole na stránke.</p>
+    <div class="who-pick"><button class="btn who-a" type="button" data-act="setMe" data-v="A">Som ${esc(nameA())} <span class="muted small">(ženích)</span></button><button class="btn who-b" type="button" data-act="setMe" data-v="B">Som ${esc(nameB())} <span class="muted small">(nevesta)</span></button></div>`;
+  $("modal").classList.remove("wide"); $("modalBack").classList.add("open"); modalOpen = true;
 }
 function vOverview() {
   const s = stats(); const W = wDate();
@@ -469,7 +535,7 @@ function vOverview() {
       <div class="foot2">${s.wait ? `<span class="pill">Čaká na odpoveď ${s.wait}</span>` : ""}${s.invTotal ? `<span class="pill ${s.invSent === s.invTotal ? "sage" : "line"}">Rozdané pozvánky ${s.invSent}/${s.invTotal}</span>` : ""}${!S.guests.length ? `<a class="btn sm" href="#hostia">Pridať hostí</a>` : ""}</div></div>
   </section>
   <section class="cols">
-    <div><div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
+    <div>${changesCard()}<div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
       <div class="weeknav"><button class="btn sm icon" type="button" data-act="week" data-v="-1" aria-label="Predchádzajúci týždeň">‹</button>
         <div class="wk" aria-live="polite"><b>${ui.week === 0 ? "Tento týždeň" : ui.week === 1 ? "Budúci týždeň" : ui.week === -1 ? "Minulý týždeň" : "Týždeň"}</b> <span>${esc(weekTitle(wkSt))}</span></div>
         <button class="btn sm icon" type="button" data-act="week" data-v="1" aria-label="Ďalší týždeň">›</button>${ui.week ? `<button class="btn sm ghost" type="button" data-act="week" data-v="0">Dnes</button>` : ""}</div>
@@ -639,7 +705,7 @@ function vOffers() {
     const st = o.status || "tip", url = safeUrl(o.web);
     const facts = [["Kapacita", num(o.capacity) ? `${num(o.capacity)} hostí` : ""], ["Voľné termíny", o.dates], ["Kontakt", o.contact]].filter(f => f[1]);
     return `<article class="card offer ${st === "zamietnute" ? "rejected" : ""}">
-      <div class="of-h"><button class="t" type="button" data-act="editOffer" data-id="${esc(o.id)}">${esc(o.name || "Bez názvu")}</button><span class="pill ${st === "vybrane" ? "sage" : st === "zamietnute" ? "crit" : "line"}">${esc(lbl(OFFER_STATUS, st))}</span></div>
+      <div class="of-h"><button class="t" type="button" data-act="editOffer" data-id="${esc(o.id)}">${esc(o.name || "Bez názvu")}</button><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${newPill(o)}<span class="pill ${st === "vybrane" ? "sage" : st === "zamietnute" ? "crit" : "line"}">${esc(lbl(OFFER_STATUS, st))}</span></span></div>
       ${offerPrice(o) ? `<div class="of-price num">${esc(offerPrice(o))}</div>` : ""}
       ${facts.length ? `<dl class="of-facts">${facts.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : ""}
       ${url ? `<a class="small of-web" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(String(o.web).replace(/^https?:\/\//i, "").replace(/\/$/, ""))} ↗</a>` : ""}
@@ -727,7 +793,7 @@ function vBudget() {
         <button class="btn sm" type="button" data-act="addBud" data-id="${esc(c.id)}">+ Položka</button>
         <button class="btn sm ghost" type="button" data-act="editCat" data-id="${esc(c.id)}">Premenovať</button>
         <button class="btn sm ghost danger" type="button" data-act="delCat" data-id="${esc(c.id)}">Zmazať</button></span></div></td></tr>
-      ${items.map(e => `<tr>
+      ${items.map(e => `<tr class="${isNewForMe(e) ? "is-new" : ""}">
         <td><input class="cell wide left-col" id="b-${esc(e.id)}-name" data-bud="${esc(e.id)}" data-k="name" value="${esc(e.name)}" aria-label="Položka"></td>
         <td><input class="cell" id="b-${esc(e.id)}-vendor" data-bud="${esc(e.id)}" data-k="vendor" value="${esc(e.vendor)}" placeholder="dodávateľ" aria-label="Dodávateľ"></td>
         <td><select class="cell" id="b-${esc(e.id)}-payer" data-bud="${esc(e.id)}" data-k="payer" aria-label="Kto platí">${opt(PAYERS, e.payer || "my")}</select></td>
@@ -735,7 +801,7 @@ function vBudget() {
         <td class="ro r num ${left(e) > 0 ? "" : "muted"}">${left(e) > 0 ? eur(left(e)) : "–"}</td>
         <td><input class="cell" type="date" id="b-${esc(e.id)}-due" data-bud="${esc(e.id)}" data-k="due" value="${esc(e.due)}" aria-label="Termín platby" style="min-width:130px"></td>
         <td><select class="cell st s-${esc(e.status)}" id="b-${esc(e.id)}-status" data-bud="${esc(e.id)}" data-k="status" aria-label="Stav">${opt(EXP_STATUS, e.status)}</select></td>
-        <td class="ro"><button class="btn icon ghost" type="button" data-act="editBud" data-id="${esc(e.id)}" title="Detail a poznámka" aria-label="Detail">✎</button><button class="btn icon ghost danger" type="button" data-act="delBud" data-id="${esc(e.id)}" title="Zmazať" aria-label="Zmazať">×</button></td>
+        <td class="ro"><button class="btn icon ghost" type="button" data-act="editBud" data-id="${esc(e.id)}" title="Detail a poznámka" aria-label="Detail${isNewForMe(e) ? " (nové zmeny)" : ""}">✎</button><button class="btn icon ghost danger" type="button" data-act="delBud" data-id="${esc(e.id)}" title="Zmazať" aria-label="Zmazať">×</button></td>
       </tr>`).join("")}
       ${items.length ? `<tr class="sum"><td class="ro" colspan="3">Spolu ${esc(c.name)}</td><td class="ro r num">${eur(t.planned)}</td><td class="ro r num">${eur(t.actual)}</td><td class="ro r num">${eur(t.paid)}</td><td class="ro r num">${eur(t.left)}</td><td colspan="3"></td></tr>` : ""}`;
   }).join("");
@@ -837,7 +903,7 @@ function vGuests() {
   const hhRow = g => {
     const k = g.people.filter(p => p.kid).length, a = g.people.length - k;
     return `<tr class="hh">
-      <td class="ro"><button class="btn ghost sm hh-name" type="button" data-act="editGuest" data-id="${esc(g.id)}">${esc(g.name)}</button>
+      <td class="ro"><button class="btn ghost sm hh-name" type="button" data-act="editGuest" data-id="${esc(g.id)}">${esc(g.name)}</button>${newPill(g)}
         <span class="hh-sub">${a} ${plural(a, "dospelý", "dospelí", "dospelých")}${k ? ` · ${k} ${plural(k, "dieťa", "deti", "detí")}` : ""}</span>
         <span class="hh-sub inv-n">${invCount(g)} ${plural(invCount(g), "pozvánka", "pozvánky", "pozvánok")}${invMode(g) === "individualne" && invCount(g) > 1 ? " (každý svoju)" : ""}</span></td>
       <td class="ro"><span class="pill ${whoCls(g.side || "AB")}">${esc(sideName(g.side || "AB"))}</span>${g.group ? `<span class="hh-sub">${esc(g.group)}</span>` : ""}</td>
@@ -986,7 +1052,8 @@ function openForm({ title, fields, values = {}, onSave, onDelete, hint, saveLabe
     }
     return `<label class="${cls}">${esc(fd.label)}${input}</label>`;
   }).join("");
-  $("modal").innerHTML = `<form id="mform" novalidate><h2 id="modalTitle">${esc(title)}</h2><div class="fields">${html}</div>${hint ? `<div class="hint">${hint}</div>` : ""}<p class="err" id="ferr"></p>
+  const changed = values.by && values.at ? `<p class="form-meta">Naposledy upravil${fem(values.by)} ${esc(values.by === "A" ? nameA() : nameB())}, ${esc(whenTxt(values.at))}</p>` : "";
+  $("modal").innerHTML = `<form id="mform" novalidate><h2 id="modalTitle">${esc(title)}</h2>${changed}<div class="fields">${html}</div>${hint ? `<div class="hint">${hint}</div>` : ""}<p class="err" id="ferr"></p>
     <div class="actions">${onDelete ? `<button class="btn ghost danger" type="button" id="mdel">Zmazať</button>` : ""}<div class="r"><button class="btn" type="button" data-act="closeModal">Zrušiť</button>${onSave ? `<button class="btn primary" type="submit">${esc(saveLabel)}</button>` : ""}</div></div></form>`;
   $("modal").classList.toggle("wide", wide);
   $("modalBack").classList.add("open"); modalOpen = true;
@@ -1353,7 +1420,7 @@ function importJson(file) {
       const d = JSON.parse(r.result);
       if (!d || (d.version !== 1 && d.version !== 2) || !Array.isArray(d.tasks)) throw new Error("format");
       if (!confirm(`Načítať zálohu? Súčasné dáta ${sync.client ? "v spoločnej databáze (aj u partnera)" : "v tomto prehliadači"} sa nahradia.`)) return;
-      S = migrate(d); save(); closeModal(); render(); toast("Záloha načítaná");
+      S = migrate(d); trackReset(); save(); closeModal(); render(); toast("Záloha načítaná");
     } catch (e) { alert("Tento súbor nie je záloha svadobného plánovača."); }
   };
   r.readAsText(file);
@@ -1378,7 +1445,7 @@ document.addEventListener("click", ev => {
     case "rateOffer": { const o = S.offers.find(x => x.id === id); const k = "rate" + el.dataset.who, v = Number(el.dataset.v); o[k] = num(o[k]) === v ? 0 : v; save(); render(); break; }
     case "restoreVer": restoreVersion(el.dataset.id, el.dataset.when); break;
     case "import": $("importFile").click(); break;
-    case "reset": if (confirm(`Naozaj vymazať všetky dáta${sync.client ? " (aj v spoločnej databáze u partnera)" : ""} a začať s pôvodným checklistom? Odporúčame najprv stiahnuť zálohu.`)) { S = freshState(); save(); closeModal(); render(); toast("Plánovač obnovený"); } break;
+    case "reset": if (confirm(`Naozaj vymazať všetky dáta${sync.client ? " (aj v spoločnej databáze u partnera)" : ""} a začať s pôvodným checklistom? Odporúčame najprv stiahnuť zálohu.`)) { S = freshState(); trackReset(); save(); closeModal(); render(); toast("Plánovač obnovený"); } break;
     case "print": window.print(); break;
     case "lock": closeModal(); (sync.client ? sync.client.auth.signOut() : Promise.resolve()).catch(() => { }).then(() => { if (window.lockPlanner) window.lockPlanner(); }); break;
     // checklist
@@ -1387,6 +1454,9 @@ document.addEventListener("click", ev => {
     case "taskGroup": ui.taskGroup = el.dataset.v; render(); break;
     case "applyPlan": applyWeeklyPlan(); break;
     case "moveLate": moveLate(); break;
+    case "askWho": askWho(); break;
+    case "setMe": { try { localStorage.setItem(ME_KEY, el.dataset.v); if (!seenAt()) setSeen(); } catch (e) { } closeModal(); render(); toast(`Toto zariadenie patrí: ${el.dataset.v === "A" ? nameA() : nameB()}`); break; }
+    case "seenChanges": setSeen(); render(); break;
     case "week": ui.week = el.dataset.v === "0" ? 0 : ui.week + Number(el.dataset.v); render(); break;
     case "ics": exportIcs(); break;
     case "addTask": taskForm(null); break;
@@ -1506,13 +1576,14 @@ window.addEventListener("hashchange", () => { render(); window.scrollTo({ top: 0
 window.addEventListener("beforeunload", () => { clearTimeout(noteTimer); save(true); });
 
 window.whenUnlocked(secret => {
-  // mená prídu z odomknutého (zašifrovaného) configu, nie z verejného kódu
+  // mená vráti funkcia „unlock“ pri odomknutí, nie sú vo verejnom kóde
   let changed = false;
   if (secret && !S.settings.nameA && secret.nameA) { S.settings.nameA = secret.nameA; changed = true; }
   if (secret && !S.settings.nameB && secret.nameB) { S.settings.nameB = secret.nameB; changed = true; }
   if (changed) save(true);
   document.title = `${nameA()} & ${nameB()} · Svadobný plánovač`;
   render();
+  if (!me()) askWho();
   if (secret && secret.sb) startSync(secret.sb);
 });
 })();

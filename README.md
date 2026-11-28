@@ -76,7 +76,7 @@ delete from auth.refresh_tokens where user_id = (select id::text from auth.users
 delete from auth.sessions where user_id = (select id from auth.users where email = 'E-MAIL');
 ```
 
-Staršie stavy plánovača si databáza ukladá sama (najviac raz za 10 minút, 60 dní); obnovíte ich v **Záloha dát → História verzií**. Stav synchronizácie je dole na stránke. Bezplatný projekt Supabase sa po týždni bez používania uspí; v Supabase ho jedným klikom zobudíte (dáta ostanú).
+Každé zariadenie si pri prvom odomknutí zapamätá, komu patrí. Zmeny od partnera potom vidno na Prehľade (karta „Čo zmenil/a …“) a pri položkách (štítok **Nové**, v detaile „Naposledy upravil/a“). Staršie stavy plánovača si databáza ukladá sama (najviac raz za 10 minút, 60 dní); obnovíte ich v **Záloha dát → História verzií**. Stav synchronizácie je dole na stránke. Bezplatný projekt Supabase sa po týždni bez používania uspí; v Supabase ho jedným klikom zobudíte (dáta ostanú).
 
 ## Štruktúra
 
