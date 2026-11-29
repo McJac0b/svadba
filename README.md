@@ -6,15 +6,26 @@ Statická webová aplikácia (HTML + CSS + JavaScript, bez knižníc a bez build
 
 | Záložka | Čo v nej je |
 |---|---|
-| **Prehľad** | odpočet dní, plnenie checklistu (zvlášť ženích / nevesta / spolu), rozpočet, platby, hostia, program |
+| **Prehľad** | odpočet dní, plnenie checklistu (zvlášť ženích / nevesta / spolu), rozpočet, platby, hostia, program; plán po týždňoch s úlohami aj **platbami** daného týždňa (v tomto týždni aj tie po termíne); karta **Ešte neodpovedali** s pozvánkami, ktoré majú odkaz na odpoveď, ale zatiaľ neodpovedali (Kopírovať / Poslať odkaz) |
 | **Checklist** | ~100 úloh v 10 sekciách (vrátane **Ženích** a **Nevesta**), vlastné sekcie, rýchle pridávanie úloh, filtre podľa stavu a osoby, zoskupenie podľa sekcií alebo času |
 | **Rozpočet** | editovateľná tabuľka podľa kategórií: odhad, dohodnutá cena, zaplatené, zostáva, termín platby, stav, kto platí; súčty, grafy, export do Excelu |
 | **Ponuky** | porovnanie sál a dodávateľov po kategóriách: cena (spolu alebo na osobu), kapacita, voľné termíny, kontakt, plusy a mínusy, stav a hodnotenie od ženícha aj nevesty; **Vybrať** zapíše víťaza do Rozpočtu |
+| **Dodávatelia** | karty z položiek Rozpočtu, ktoré majú dodávateľa: cena, zaplatené, zostáva a termín, kontakt, poznámka, prílohy (napr. zmluva); telefón, e-mail a web z poľa Kontakt sa dajú ťuknutím zavolať, napísať alebo otvoriť |
 | **Hostia** | pozvánky (rodina, pár, jednotlivec) so zoznamom osôb; pri každej osobe dospelý/dieťa a vek, menu, porcia, alergie, alkohol (viac druhov alebo nepije) a vlastná odpoveď; za pozvánku strana, skupina, stôl, kontakt, ubytovanie, odvoz, dar; počet pozvánok (spoločná pre rodinu alebo vlastná pre každého dospelého, automaticky podľa skupiny: kamaráti každý svoju) a koľko je rozdaných, po skupinách; súhrny menu, porcií a alergií, odhad alkoholu (fľaše, litre, sudy) s nastaviteľnou spotrebou, export do Excelu po osobách |
 | **Stoly** | zasadací poriadok: stoly s počtom miest, neusadení hostia, usadenie ťuknutím (aj celá pozvánka naraz), upozornenie na plný stôl; tlač zoznamu podľa stolov pre sálu a abecedného zoznamu „Kto kde sedí“, **menovky** (8 na A4, preložené, meno z oboch strán) a **podklady pre sálu** (počty jedál a porcií, alergie, po stoloch, ubytovanie, odvoz, odhad alkoholu) |
-| **Harmonogram** | body programu s časom, názvom, popisom, miestom a zodpovednou osobou + **náhľad časovej osi** (dá sa vytlačiť / uložiť ako PDF) |
+| **Harmonogram** | body programu s časom, názvom, popisom, miestom a zodpovednou osobou + **náhľad časovej osi** (dá sa vytlačiť / uložiť ako PDF) + režim **Svadobný deň**: cez celý displej veľkým písmom „Teraz“ a „Ďalšie“ (o koľko minút) podľa aktuálneho času, prebehnuté body sivo, obnovuje sa samo; mimo dňa svadby s nápisom „Skúšobný náhľad“ |
 | **Poznámky** | kartičky s automatickým ukladaním |
 | **Tabuľky** | vlastné tabuľky so stĺpcami typu text / číslo / zaškrtávacie / dátum, súčty, export; pripravené: Porovnanie ponúk, Kto čo platí, Kontakty, Svadobné dary |
+
+### Na mobile
+
+- Spodná lišta (Prehľad, Úlohy, Rozpočet, Hostia, Viac) a kompaktná hlavička; v hlavičkách obrazoviek ostane hlavné tlačidlo, ostatné sú v menu **⋯**.
+- Dôležité veci sú hore: stoly pred neusadenými hosťami, zoznam hostí pred súhrnmi, kategórie rozpočtu pred tabuľkou, sekcie úloh ako vodorovný pás.
+- **Swipovanie:** úloha doprava = hotová (alebo znovu otvorená), doľava = **Budúci týždeň** / **Upraviť**; týždne na Prehľade a hlavné záložky sa prepínajú potiahnutím do strany; okno sa zavrie potiahnutím nadol. Pás 16 px pri ľavom okraji ostáva pre gesto Späť v iOS.
+
+### Menovky
+
+Elegantný štýl: dvojitý ružový rámik, meno písmom s pätkami (Cormorant Garamond) a ornament, číslo stola pod ním. Pri dlhých menách sa písmo samo zmenší.
 
 ## Nasadenie na GitHub Pages
 

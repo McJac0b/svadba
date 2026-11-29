@@ -36,7 +36,7 @@ const DRINKS = [
 const NO_DRINK = "nepije";
 const KINDS = [["priprava", "Príprava"], ["obrad", "Obrad"], ["foto", "Fotenie"], ["hostina", "Jedlo a hostina"], ["zabava", "Zábava"], ["tradicia", "Tradícia"], ["ine", "Iné"]];
 const COLTYPES = [["text", "Text"], ["number", "Číslo / suma"], ["check", "Zaškrtávacie"], ["date", "Dátum"]];
-const TABS = [["prehlad", "Prehľad"], ["checklist", "Checklist"], ["rozpocet", "Rozpočet"], ["ponuky", "Ponuky"], ["hostia", "Hostia"], ["stoly", "Stoly"], ["harmonogram", "Harmonogram"], ["poznamky", "Poznámky"], ["tabulky", "Tabuľky"]];
+const TABS = [["prehlad", "Prehľad"], ["checklist", "Checklist"], ["rozpocet", "Rozpočet"], ["ponuky", "Ponuky"], ["dodavatelia", "Dodávatelia"], ["hostia", "Hostia"], ["stoly", "Stoly"], ["harmonogram", "Harmonogram"], ["poznamky", "Poznámky"], ["tabulky", "Tabuľky"]];
 
 /* ---------- pomocné funkcie ---------- */
 const $ = id => document.getElementById(id);
@@ -351,7 +351,7 @@ const ui = {
   week: 0, sec: "all", taskGroup: "sections", taskFilter: "open", owner: "all",
   budgetView: "table",
   guestQ: "", guestSide: "all", guestRsvp: "all", guestGroup: "all", guestView: "groups",
-  table: null
+  table: null, rsvpAll: false
 };
 
 /* ---------- odvodené hodnoty ---------- */
@@ -437,7 +437,7 @@ function stats() {
 }
 
 /* ---------- vykreslenie ---------- */
-const tab = () => { const h = (location.hash || "").slice(1); return h === "nahlad" || h === "qr" || h === "menovky" || h === "sala" || TABS.some(t => t[0] === h) ? h : "prehlad"; };
+const tab = () => { const h = (location.hash || "").slice(1); return h === "nahlad" || h === "den" || h === "qr" || h === "menovky" || h === "sala" || TABS.some(t => t[0] === h) ? h : "prehlad"; };
 let renderQueued = false;
 function renderSoon() { if (renderQueued) return; renderQueued = true; setTimeout(() => { renderQueued = false; render(); }, 0); }
 
@@ -447,8 +447,10 @@ function render() {
   const sel = fid && typeof ae.selectionStart === "number" ? [ae.selectionStart, ae.selectionEnd] : null;
   const t = tab();
   document.body.classList.toggle("is-preview", t === "nahlad");
+  document.body.classList.toggle("is-day", t === "den");
+  dayTimer(t === "den");
   renderHero(); renderNav(); renderFoot();
-  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, hostia: vGuests, stoly: vSeating, qr: vQr, menovky: vPlaceCards, sala: vVenueSheet, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
+  const views = { prehlad: vOverview, checklist: vChecklist, rozpocet: vBudget, ponuky: vOffers, dodavatelia: vVendors, den: vDay, hostia: vGuests, stoly: vSeating, qr: vQr, menovky: vPlaceCards, sala: vVenueSheet, harmonogram: vTimeline, poznamky: vNotes, tabulky: vTables, nahlad: vPreview };
   document.body.dataset.tab = t;
   $("view").innerHTML = views[t]();
   compactHead();
@@ -500,11 +502,12 @@ const ICON = {
   table: ico('<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M9.5 9.5v10"/>'),
   gear: ico('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
   save: ico('<path d="M12 4v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/>'),
+  phone: ico('<path d="M8.5 3.5H6A2.5 2.5 0 0 0 3.5 6c0 8 6.5 14.5 14.5 14.5a2.5 2.5 0 0 0 2.5-2.5v-2.5l-4-1.5-2 2a11 11 0 0 1-5.5-5.5l2-2z"/>'),
   lock: ico('<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/>')
 };
 const MOBILE_TABS = [["prehlad", "Prehľad", "home"], ["checklist", "Úlohy", "check"], ["rozpocet", "Rozpočet", "euro"], ["hostia", "Hostia", "people"]];
 function renderNav() {
-  const t = tab() === "nahlad" ? "harmonogram" : tab() === "qr" ? "hostia" : tab() === "menovky" || tab() === "sala" ? "stoly" : tab();
+  const t = tab() === "nahlad" || tab() === "den" ? "harmonogram" : tab() === "qr" ? "hostia" : tab() === "menovky" || tab() === "sala" ? "stoly" : tab();
   const s = stats();
   const counts = { checklist: s.total - s.done, hostia: s.invited - s.no };
   // mobil: spodná lišta (ostatné sekcie sú v „Viac“)
@@ -542,11 +545,11 @@ function headMore() {
   $("modalBack").classList.add("open"); modalOpen = true;
 }
 function moreMenu() {
-  const t = tab() === "nahlad" ? "harmonogram" : tab();
+  const t = tab() === "nahlad" || tab() === "den" ? "harmonogram" : tab();
   const link = ([k, l, i]) => `<a class="more-it" href="#${k}" data-act="closeModal" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`;
   const act = ([a, l, i]) => `<button class="more-it" type="button" data-act="${a}">${ICON[i]}<span>${l}</span></button>`;
   $("modal").innerHTML = `<h2 id="modalTitle">Viac</h2>
-    <div class="more">${[["ponuky", "Ponuky", "scale"], ["stoly", "Zasadací poriadok", "seat"], ["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(link).join("")}</div>
+    <div class="more">${[["ponuky", "Ponuky", "scale"], ["dodavatelia", "Dodávatelia", "phone"], ["stoly", "Zasadací poriadok", "seat"], ["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(link).join("")}</div>
     <div class="more">${[["settings", "Nastavenia", "gear"], ["dataMenu", "Záloha dát", "save"], ["lock", "Zamknúť", "lock"]].map(act).join("")}</div>
     <div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zavrieť</button></div></div>`;
   $("modal").classList.remove("wide");
@@ -620,6 +623,11 @@ function vOverview() {
   const open = S.tasks.filter(t => !t.done && effDue(t));
   const weekTasks = [...(ui.week === 0 ? open.filter(t => effDue(t) < wkSt).sort(byDue) : []), ...open.filter(t => effDue(t) >= wkSt && effDue(t) <= wkEn).sort(byDue)];
   const pays = S.budget.filter(e => left(e) > 0 && parseISO(e.due)).sort((a, b) => parseISO(a.due) - parseISO(b.due)).slice(0, 5);
+  // platby s termínom v zobrazenom týždni; v tomto týždni aj nezaplatené po termíne
+  const weekPays = S.budget.filter(e => { const d = parseISO(e.due); return left(e) > 0 && d && d <= wkEn && (d >= wkSt || ui.week === 0); }).sort((a, b) => parseISO(a.due) - parseISO(b.due));
+  const payRow = e => { const late = parseISO(e.due) < today(); return `<div class="row pay-row"><span class="dot" style="--k:${late ? "var(--crit)" : "var(--sea)"}"></span>
+    <div><button class="t" type="button" data-act="editBud" data-id="${esc(e.id)}">${esc(e.name || "Bez názvu")}</button><span class="sub">${esc(e.vendor || catName(e.catId))}</span></div>
+    <div class="meta"><span class="due ${late ? "late" : ""}">${late ? "Po termíne · " : ""}${esc(fmtD(e.due))}</span><b class="num">${eur(left(e))}</b></div></div>`; };
   const prog = sortedTimeline().slice(0, 6);
   const ownRow = (name, o) => `<div class="r"><span>${esc(name)}</span><div class="bar"><i class="sage" style="width:${pct(o.done, o.total)}%"></i></div><span class="num muted">${o.done}/${o.total}</span></div>`;
   return `<div class="ov">
@@ -641,11 +649,11 @@ function vOverview() {
       <div class="foot2">${s.wait ? `<span class="pill">Čaká na odpoveď ${s.wait}</span>` : ""}${s.invTotal ? `<span class="pill ${s.invSent === s.invTotal ? "sage" : "line"}">Rozdané pozvánky ${s.invSent}/${s.invTotal}</span>` : ""}${!S.guests.length ? `<a class="btn sm" href="#hostia">Pridať hostí</a>` : ""}</div></div>
   </section>
   <section class="cols">
-    <div>${changesCard()}${rsvpCard()}<div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
+    <div>${changesCard()}${rsvpCard()}${unansweredCard()}<div class="sec-title"><h2>Čo je na rade</h2><div class="sec-acts"><button class="btn sm" type="button" data-act="ics" ${icsAny() ? "" : "disabled"}>Do kalendára</button><a href="#checklist" class="small">Celý checklist →</a></div></div>
       <div class="wk-swipe"><div class="weeknav"><button class="btn sm icon" type="button" data-act="week" data-v="-1" aria-label="Predchádzajúci týždeň">‹</button>
         <div class="wk" aria-live="polite"><b>${ui.week === 0 ? "Tento týždeň" : ui.week === 1 ? "Budúci týždeň" : ui.week === -1 ? "Minulý týždeň" : "Týždeň"}</b> <span>${esc(weekTitle(wkSt))}</span></div>
         <button class="btn sm icon" type="button" data-act="week" data-v="1" aria-label="Ďalší týždeň">›</button>${ui.week ? `<button class="btn sm ghost" type="button" data-act="week" data-v="0">Dnes</button>` : ""}</div>
-      ${ui.week === 0 ? lateBar() : ""}<div class="list">${planPending() ? `<div class="empty">Rozplánujte si prípravy po týždňoch, od pondelka do nedele.<br><button class="btn primary" type="button" data-act="applyPlan">Naplánovať po týždňoch</button></div>` : ""}${weekTasks.map(t => taskRow(t, { showSection: true })).join("")}${!weekTasks.length && !planPending() ? `<div class="empty">${ui.week === 0 ? "Na tento týždeň nie je nič nesplnené." : "Na tento týždeň nie je nič naplánované."}${!W ? `<br><button class="btn" data-act="settings" type="button">Nastaviť dátum svadby</button>` : ""}</div>` : ""}</div></div>
+      ${ui.week === 0 ? lateBar() : ""}<div class="list">${planPending() ? `<div class="empty">Rozplánujte si prípravy po týždňoch, od pondelka do nedele.<br><button class="btn primary" type="button" data-act="applyPlan">Naplánovať po týždňoch</button></div>` : ""}${weekTasks.map(t => taskRow(t, { showSection: true })).join("")}${weekPays.length ? `<div class="list-h">Platby</div>${weekPays.map(payRow).join("")}` : ""}${!weekTasks.length && !weekPays.length && !planPending() ? `<div class="empty">${ui.week === 0 ? "Na tento týždeň nie je nič nesplnené." : "Na tento týždeň nie je nič naplánované."}${!W ? `<br><button class="btn" data-act="settings" type="button">Nastaviť dátum svadby</button>` : ""}</div>` : ""}</div></div>
     </div>
     <div class="stack">
       <div><div class="sec-title"><h2>Najbližšie platby</h2><a href="#rozpocet" class="small">Rozpočet →</a></div>
@@ -958,6 +966,15 @@ function rsvpCard() {
   return `<section class="card pad changes" aria-labelledby="rsTitle"><div class="ch-h"><h2 id="rsTitle">Nové odpovede od hostí</h2><button class="btn sm" type="button" data-act="seenRsvp">Videl${fem(me())} som</button></div>
     <ul class="ch-list">${list.slice(0, 8).map(line).join("")}${list.length > 8 ? `<li class="muted small">a ďalších ${list.length - 8}</li>` : ""}</ul></section>`;
 }
+// pozvánky s odkazom, ktoré ešte neodpovedali (ani nemajú ručne zapísané Príde / Nepríde)
+const unanswered = () => S.guests.filter(g => g.rsvpToken && !num(g.rsvpAt) && !g.people.some(p => ["pride", "nepride"].includes(effRsvp(g, p)))).sort((a, b) => a.name.localeCompare(b.name, "sk"));
+function unansweredCard() {
+  const list = unanswered(); if (!list.length) return "";
+  const dl = rsvpDeadline(), MAX = 5, shown = ui.rsvpAll ? list : list.slice(0, MAX);
+  return `<section class="card pad changes unans" aria-labelledby="unTitle"><div class="ch-h"><h2 id="unTitle">Ešte neodpovedali (${list.length})</h2>${dl ? `<span class="muted small">Termín odpovedí ${esc(fmtD(dl))}</span>` : ""}</div>
+    <ul class="ch-list">${shown.map(g => `<li><span><b>${esc(g.name || "Pozvánka")}</b></span><span class="un-acts"><button class="btn sm" type="button" data-act="rsvpCopy" data-id="${esc(g.id)}">Kopírovať</button>${navigator.share ? `<button class="btn sm" type="button" data-act="rsvpShare" data-id="${esc(g.id)}">Poslať</button>` : ""}</span></li>`).join("")}
+    ${list.length > MAX ? `<li class="un-more"><span class="muted small">${ui.rsvpAll ? "" : `a ďalších ${list.length - MAX}`}</span><button class="btn sm ghost" type="button" data-act="rsvpAll">${ui.rsvpAll ? "Zobraziť menej" : "Zobraziť všetky"}</button></li>` : ""}</ul></section>`;
+}
 async function rsvpLinks() {
   if (!sync.client) { toast("Odkazy pre hostí fungujú len s pripojením k spoločnej databáze."); return; }
   let added = 0;
@@ -1218,6 +1235,50 @@ function chooseOffer(o) {
   toast(`„${o.name}“ je v Rozpočte ako ${itemName}`);
 }
 
+/* ---------- Dodávatelia ----------
+   Karty z položiek rozpočtu, ktoré majú dodávateľa; telefón, e-mail a web sa berú z poľa Kontakt. */
+function contactBits(txt) {
+  let t = String(txt || "");
+  const emails = [...new Set(t.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) || [])];
+  emails.forEach(m => { t = t.split(m).join(" "); });
+  const phones = [...new Set((t.match(/\+?\d[\d \/.-]{6,}\d/g) || []).map(x => x.trim()).filter(x => x.replace(/\D/g, "").length >= 9))];
+  phones.forEach(m => { t = t.split(m).join(" "); });
+  const webs = [...new Set(t.split(/[\s,;]+/).map(safeUrl).filter(Boolean))];
+  return { emails, phones, webs };
+}
+function vVendors() {
+  const list = S.budget.filter(e => String(e.vendor || "").trim());
+  const card = e => {
+    const c = contactBits(e.contact), st = e.status || "napad", d = parseISO(e.due), late = d && d < today() && left(e) > 0;
+    const price = num(e.actual) ? `Cena ${eur(e.actual)}` : num(e.planned) ? `Odhad ${eur(e.planned)}` : "";
+    const money = [price, num(e.paid) ? `zaplatené ${eur(e.paid)}` : cost(e) ? "nezaplatené" : ""].filter(Boolean).join(" · ");
+    const rest = left(e) > 0 ? `Zostáva ${esc(eur(left(e)))}${d ? ` do <span class="nw">${esc(fmtD(d))}</span>` : ""}` : cost(e) ? "Zaplatené celé" : "";
+    const btns = [
+      ...c.phones.map(ph => `<a class="btn sm primary" href="tel:${esc(ph.replace(/[^\d+]/g, ""))}">Zavolať${c.phones.length > 1 ? ` ${esc(ph)}` : ""}</a>`),
+      ...c.emails.map(m => `<a class="btn sm" href="mailto:${esc(m)}">Napísať${c.emails.length > 1 ? ` ${esc(m)}` : ""}</a>`),
+      ...c.webs.map(u => `<a class="btn sm" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Web ↗</a>`),
+      `<button class="btn sm ghost" type="button" data-act="editBud" data-id="${esc(e.id)}">Upraviť</button>`
+    ];
+    return `<article class="card offer vendor">
+      <div class="of-h"><button class="t" type="button" data-act="editBud" data-id="${esc(e.id)}">${esc(e.vendor)}</button><span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${newPill(e)}<span class="pill ${st === "zaplatene" ? "sage" : "line"}">${esc(lbl(EXP_STATUS, st))}</span></span></div>
+      <div class="small muted">${esc(e.name || "Bez názvu")}</div>
+      ${money ? `<div class="num">${esc(money)}</div>` : ""}${rest ? `<div class="num ${late ? "vd-late" : "small"}">${late ? "Po termíne · " : ""}${rest}</div>` : ""}
+      ${e.contact ? `<dl class="of-facts"><dt>Kontakt</dt><dd>${esc(e.contact)}</dd></dl>` : ""}
+      ${e.note ? `<p class="of-inc">${esc(e.note)}</p>` : ""}
+      ${filesStrip(e)}
+      <div class="of-foot">${btns.join("")}</div>
+    </article>`;
+  };
+  const body = S.budgetCats.map(cat => {
+    const items = list.filter(e => e.catId === cat.id);
+    return items.length ? `<section class="group"><div class="group-h"><h3>${esc(cat.name)}</h3><div class="r"><span>${items.length} ${plural(items.length, "dodávateľ", "dodávatelia", "dodávateľov")}</span></div></div>
+      <div class="offers">${items.map(card).join("")}</div></section>` : "";
+  }).join("");
+  return `<div class="page-head"><div><h2>Dodávatelia</h2><p>Kontakty, ceny a platby na jednom mieste. Údaje sa berú z Rozpočtu, telefón alebo e-mail v poli Kontakt sa dá ťuknutím zavolať či napísať.</p></div>
+      <a class="btn" href="#rozpocet">Rozpočet</a></div>
+    ${body || `<div class="list"><div class="empty">Dodávatelia sa tu zobrazia, keď v Rozpočte pri položke vyplníte dodávateľa alebo v Ponukách vyberiete ponuku.<br><a class="btn" href="#rozpocet">Otvoriť Rozpočet</a></div></div>`}`;
+}
+
 /* ---------- Rozpočet ---------- */
 const catName = id => (S.budgetCats.find(c => c.id === id) || { name: "Ostatné" }).name;
 function vBudget() {
@@ -1401,7 +1462,7 @@ function vGuests() {
 function vTimeline() {
   const list = sortedTimeline();
   return `<div class="page-head"><div><h2>Harmonogram dňa</h2><p>Pridajte čas, názov a popis. Body po polnoci (do 5:00) sa radia na koniec dňa.</p></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn soft" href="#nahlad">Zobraziť náhľad časovej osi</a><button class="btn primary" type="button" data-act="addTl">+ Bod programu</button></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn soft" href="#nahlad">Zobraziť náhľad časovej osi</a><a class="btn" href="#den">Svadobný deň</a><button class="btn primary" type="button" data-act="addTl">+ Bod programu</button></div></div>
   <div class="list tl-edit">${list.length ? list.map(h => `<div class="row">
       <div class="tl-time">${esc(h.time || "–")}${h.end ? `<small>do ${esc(h.end)}</small>` : ""}</div>
       <div><button class="t" type="button" data-act="editTl" data-id="${esc(h.id)}"><span class="dot k-${esc(h.kind || "ine")}"></span>${esc(h.title)}</button>
@@ -1422,6 +1483,38 @@ function vPreview() {
       <div class="body"><h4>${esc(h.title)}</h4>${h.desc ? `<p>${esc(h.desc)}</p>` : ""}${h.place || h.who ? `<div class="where">${h.place ? `<span>${esc(h.place)}</span>` : ""}${h.who ? `<span>${esc(h.who)}</span>` : ""}</div>` : ""}</div>
     </div>`).join("")}</div>` : `<p class="muted" style="text-align:center">Harmonogram je zatiaľ prázdny.</p>`}
   </article>`;
+}
+
+/* ---------- Svadobný deň: čo je teraz a čo príde ďalej (podľa hodín, obnovuje sa samo) ---------- */
+const minKey = d => { const v = d.getHours() * 60 + d.getMinutes(); return v < 300 ? v + 1440 : v; };  // ako timeKey: do 5:00 patrí k predošlému dňu
+const inMin = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+function dayTimer(on) {
+  if (on && !dayTimer.id) {
+    dayTimer.id = setInterval(() => { if (tab() === "den" && !modalOpen) render(); }, 30000);
+    document.addEventListener("visibilitychange", dayTimer.vis = () => { if (!document.hidden && tab() === "den" && !modalOpen) render(); });
+  } else if (!on && dayTimer.id) { clearInterval(dayTimer.id); dayTimer.id = 0; document.removeEventListener("visibilitychange", dayTimer.vis); }
+}
+function vDay() {
+  const n = new Date(), now = minKey(n), W = wDate();
+  const ref = n.getHours() < 5 ? new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1) : today();
+  const isDay = W && W.getTime() === new Date(ref.getFullYear(), ref.getMonth(), ref.getDate()).getTime();
+  const list = sortedTimeline().filter(h => timeKey(h.time) < 99999);
+  let ci = -1; list.forEach((h, i) => { if (timeKey(h.time) <= now) ci = i; });
+  let cur = ci >= 0 ? list[ci] : null;
+  if (cur && cur.end && timeKey(cur.end) <= now) cur = null;  // bod skončil, ďalší ešte nezačal
+  const nx = list[ci + 1] || null;
+  const where = h => [h.place, h.who && `Zodpovedá: ${h.who}`].filter(Boolean).map(esc).join(" · ");
+  const head = `<div class="day-bar"><a class="btn" href="#harmonogram">← Späť</a>${isDay ? "" : `<span class="pill line">Skúšobný náhľad</span>`}<span class="day-clock num">${n.getHours()}:${pad(n.getMinutes())}</span></div>`;
+  if (!list.length) return `${head}<div class="list"><div class="empty">Harmonogram je prázdny.<br><a class="btn primary" href="#harmonogram">Pridať body programu</a></div></div>`;
+  const nowBox = cur
+    ? `<div class="day-lbl">Teraz <span>· ${esc(cur.time)}${cur.end ? ` – ${esc(cur.end)}` : ""}</span></div>
+      <div class="card day-now k-${esc(cur.kind || "ine")}"><h2>${esc(cur.title)}</h2>${cur.desc ? `<p>${esc(cur.desc)}</p>` : ""}${where(cur) ? `<div class="day-where">${where(cur)}</div>` : ""}</div>`
+    : `<div class="day-lbl">Teraz</div><div class="card day-now idle"><h2>${ci < 0 ? `Program sa začne o ${esc(list[0].time)}` : nx ? "Prestávka" : "Program dňa sa skončil"}</h2></div>`;
+  const nextBox = nx ? `<div class="day-lbl">Ďalšie <span>· o ${esc(inMin(timeKey(nx.time) - now))} (${esc(nx.time)})</span></div>
+      <div class="day-next"><span class="dot k-${esc(nx.kind || "ine")}"></span><div><b>${esc(nx.title)}</b>${where(nx) ? `<div class="day-where">${where(nx)}</div>` : ""}</div></div>` : "";
+  const rest = list.filter(h => h !== cur && h !== nx);
+  return `${head}<div class="day">${nowBox}${nextBox}
+    ${rest.length ? `<div class="day-lbl">Ostatný program</div><div class="list day-rest">${rest.map(h => `<div class="row ${timeKey(h.time) < now ? "past" : ""}"><span class="tl-time">${esc(h.time)}</span><div><span class="t" style="cursor:default"><span class="dot k-${esc(h.kind || "ine")}"></span>${esc(h.title)}</span>${h.place ? `<span class="sub">${esc(h.place)}</span>` : ""}</div><div></div></div>`).join("")}</div>` : ""}</div>`;
 }
 
 /* ---------- Poznámky ---------- */
@@ -1982,6 +2075,7 @@ document.addEventListener("click", ev => {
     case "rsvpLinks": rsvpLinks(); break;
     case "rsvpCopy": rsvpCopy(S.guests.find(g => g.id === id)); break;
     case "rsvpShare": rsvpShare(S.guests.find(g => g.id === id)); break;
+    case "rsvpAll": ui.rsvpAll = !ui.rsvpAll; render(); break;
     case "seenRsvp": try { localStorage.setItem(RSVP_SEEN, String(Date.now())); } catch (e) { } render(); break;
     case "notifOff": notifOff(); break;
     case "notifTest": notifTest(); break;

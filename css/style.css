@@ -639,3 +639,32 @@ tr.is-new td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
   .vs-sum .card,.vs-t{box-shadow:none;border-color:#bbb}
   .vs-grid{grid-template-columns:repeat(2,1fr)}
 }
+/* ---------- Platby v týždni, Ešte neodpovedali ---------- */
+.list-h{padding:8px 16px 4px;border-top:1px solid var(--line);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);background:var(--tint)}
+.list>.list-h:first-child{border-top:0}
+.unans .ch-list li{align-items:center}
+.un-acts{display:flex;gap:6px;flex-wrap:wrap}
+.un-more{border-top:0!important}
+/* ---------- Dodávatelia ---------- */
+.vendor .of-foot .btn{text-decoration:none}
+.vd-late{color:var(--crit);font-weight:700;font-size:13px}
+/* ---------- Svadobný deň ---------- */
+body.is-day .hero,body.is-day .nav-bar,body.is-day .foot,body.is-day .appbar,body.is-day .tabbar{display:none!important}
+body.is-day main.wrap{max-width:760px;padding-top:calc(16px + env(safe-area-inset-top));padding-bottom:calc(28px + env(safe-area-inset-bottom))}
+.day-bar{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.day-clock{margin-left:auto;font-size:22px;font-weight:700}
+.day-lbl{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
+.day>.day-lbl:first-child{margin-top:0}
+.day-lbl span{text-transform:none;letter-spacing:.02em}
+.day-now{padding:20px 22px;border-left:6px solid var(--k,var(--accent))}
+.day-now h2{font-size:clamp(28px,7vw,40px);line-height:1.15}
+.day-now p{font-size:19px;margin:10px 0 0}
+.day-now.idle{border-left-color:var(--line-strong)}
+.day-now.idle h2{font-size:clamp(24px,6vw,32px);color:var(--muted)}
+.day-where{margin-top:8px;font-size:16px;color:var(--muted)}
+.day-next{display:flex;gap:6px;align-items:baseline;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;font-size:22px;line-height:1.25}
+.day-next .dot{width:12px;height:12px;flex:none}
+.day-next .day-where{font-size:15px}
+.day-rest .row{font-size:17px}
+.day-rest .row.past{opacity:.5}
+.nw{white-space:nowrap}
