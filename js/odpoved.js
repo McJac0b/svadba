@@ -20,10 +20,12 @@
   }
   function head() {
     const c = inv.couple || {};
-    const when = c.date ? `${wd(c.date)} ${fmtD(c.date)}${c.time ? ` o ${esc(c.time)}` : ""}` : "";
+    const eve = !!c.evening; // večerný hosť: bez obradu a večere
+    const when = c.date ? `${wd(c.date)} ${fmtD(c.date)}${!eve && c.time ? ` o ${esc(c.time)}` : ""}` : "";
     return `<header class="rs-head"><svg viewBox="0 0 64 40" aria-hidden="true"><circle cx="24" cy="20" r="14" fill="none" stroke="#c4577f" stroke-width="3"/><circle cx="40" cy="20" r="14" fill="none" stroke="#4f8fc0" stroke-width="3"/></svg>
       <h1>${esc(c.nameA || "")}<span class="amp">&amp;</span>${esc(c.nameB || "")}</h1>
-      ${when ? `<p><b>${when}</b></p>` : ""}${c.ceremony ? `<p>Obrad: ${esc(c.ceremony)}</p>` : ""}${c.venue ? `<p>Hostina: ${esc(c.venue)}</p>` : ""}</header>`;
+      ${when ? `<p><b>${when}</b></p>` : ""}${eve ? `<p>Pozývame vás na večernú zábavu${c.eveningFrom ? ` od <b>${esc(c.eveningFrom)}</b>` : ""}</p>${c.venue ? `<p>Miesto: ${esc(c.venue)}</p>` : ""}`
+        : `${c.ceremony ? `<p>Obrad: ${esc(c.ceremony)}</p>` : ""}${c.venue ? `<p>Hostina: ${esc(c.venue)}</p>` : ""}`}</header>`;
   }
   function message(title, text) { box.innerHTML = `${inv ? head() : ""}<div class="card rs-msg"><h2>${title}</h2><p>${text}</p></div>`; }
 
@@ -36,7 +38,7 @@
           <label><input type="radio" name="${n}" value="pride" ${x.rsvp === "pride" ? "checked" : ""}><span>Príde</span></label>
           <label><input type="radio" name="${n}" value="nepride" ${x.rsvp === "nepride" ? "checked" : ""}><span>Nepríde</span></label></div>
         <div class="rs-more" ${x.rsvp === "pride" ? "" : "hidden"}>
-          <label class="f">Menu<select class="input" data-k="menu">${MENU.map(([k, l]) => `<option value="${k}" ${(x.menu || (p.kid ? "detske" : "standard")) === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          ${(inv.couple || {}).evening ? "" : `<label class="f">Menu<select class="input" data-k="menu">${MENU.map(([k, l]) => `<option value="${k}" ${(x.menu || (p.kid ? "detske" : "standard")) === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>`}
           <label class="f">Alergie alebo diéta<input class="input" data-k="allergies" value="${esc(x.allergies)}" placeholder="napr. laktóza, orechy" maxlength="300"></label>
           ${p.kid ? "" : `<div class="f"><span style="font-size:14px;font-weight:600;color:var(--muted)">Čo rád/a pije</span><div class="rs-drinks">${DRINKS.map(([k, l]) => `<label><input type="checkbox" data-drink="${k}" ${(x.drinks || []).includes(k) ? "checked" : ""}>${l}</label>`).join("")}</div></div>`}
         </div></section>`;
@@ -67,7 +69,7 @@
       const err = document.getElementById("rsErr");
       const people = [...f.querySelectorAll("[data-p]")].map(s => ({
         id: s.dataset.p, rsvp: (s.querySelector("input[type=radio]:checked") || {}).value || "",
-        menu: s.querySelector('[data-k="menu"]').value, allergies: s.querySelector('[data-k="allergies"]').value,
+        menu: (s.querySelector('[data-k="menu"]') || {}).value || "", allergies: s.querySelector('[data-k="allergies"]').value,
         drinks: [...s.querySelectorAll("[data-drink]:checked")].map(c => c.dataset.drink)
       }));
       const missing = people.find(p => !p.rsvp);

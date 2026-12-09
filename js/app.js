@@ -180,6 +180,47 @@ const snapshot = () => Object.fromEntries(TRACK.map(([c]) => [c, new Map((S[c] |
 let tracked = snapshot();
 const trackReset = () => { tracked = snapshot(); };
 let trackAs = ""; // napr. "G" = hosť (odpoveď cez odkaz)
+/* Čo presne sa zmenilo: pole → [popis, formát]. Do záznamu idú už naformátované hodnoty „z → na“. */
+const yn = v => v ? "áno" : "nie", money = v => num(v) ? eur(v) : "", stars = v => num(v) ? "★".repeat(num(v)) : "";
+const CH_FIELDS = {
+  tasks: { title: ["Názov"], note: ["Poznámka"], owner: ["Kto", v => ownerShort(v || "AB")], due: ["Termín", fmtD], phase: ["Obdobie", v => (PHASES.find(p => p.key === v) || {}).label], sectionId: ["Sekcia", v => sectionName(v)] },
+  budget: { name: ["Položka"], catId: ["Kategória", v => catName(v)], vendor: ["Dodávateľ"], contact: ["Kontakt"], payer: ["Kto platí", v => lbl(PAYERS, v || "my")], planned: ["Odhad", money], actual: ["Cena", money], paid: ["Zaplatené", money], due: ["Termín platby", fmtD], status: ["Stav", v => lbl(EXP_STATUS, v || "napad")], note: ["Poznámka"] },
+  guests: { name: ["Názov"], side: ["Strana", v => sideName(v || "AB")], group: ["Skupina"], invMode: ["Pozvánky", v => lbl(INV_MODES, v || "auto")], rsvp: ["Odpoveď", v => lbl(RSVP, v || "neodoslane")], evening: ["Večerný hosť", yn], prefs: ["Preferencie"], phone: ["Telefón"], email: ["E-mail"], lodging: ["Ubytovanie", yn], nights: ["Noci", v => num(v) ? String(num(v)) : ""], transport: ["Odvoz", yn], gift: ["Dar"], note: ["Poznámka"], rsvpNote: ["Odkaz od hostí"] },
+  people: { name: ["Meno"], kid: ["Typ", v => v ? "dieťa" : "dospelý"], age: ["Vek"], menu: ["Menu", v => lbl(MENU, v || "standard")], portion: ["Porcia", v => lbl(PORTIONS, v || "cela")], allergies: ["Alergie"], rsvp: ["Odpoveď", v => lbl(P_RSVP, v || "")], drinks: ["Alkohol", v => drinkLabel({ drinks: v })], seat: ["Stôl", v => (seatTable(v) || {}).name || ""] },
+  offers: { name: ["Názov"], cat: ["Kategória"], status: ["Stav", v => lbl(OFFER_STATUS, v || "tip")], price: ["Cena", money], unit: ["Cena je", v => lbl(OFFER_UNITS, v || "spolu")], capacity: ["Kapacita"], dates: ["Voľné termíny"], contact: ["Kontakt"], web: ["Web"], includes: ["Čo je v cene"], pros: ["Plusy"], cons: ["Mínusy"], note: ["Poznámka"], rateA: [() => `Hodnotenie ${nameA()}`, stars], rateB: [() => `Hodnotenie ${nameB()}`, stars] },
+  timeline: { time: ["Začiatok"], end: ["Koniec"], title: ["Názov"], desc: ["Popis"], place: ["Miesto"], who: ["Zodpovedá"], kind: ["Typ", v => lbl(KINDS, v || "ine")] },
+  notes: { title: ["Nadpis"], body: ["Text"], pinned: ["Pripnuté", yn] },
+  tables: { title: ["Názov"] },
+  seatTables: { name: ["Názov"], seats: ["Miest"] }
+};
+const chVal = (fmt, v) => {
+  if (fmt === yn) return yn(v);
+  if (!fmt && (v === undefined || v === null)) return "–";
+  const t = String((fmt ? fmt(v) : v) ?? "").replace(/\s+/g, " ").trim();  // formát dosadí predvolenú hodnotu (nevyplnené = predvolené)
+  return !t ? "–" : t.length > 60 ? t.slice(0, 57) + "…" : t;
+};
+function fieldDiff(col, a, b) {
+  const out = [];
+  const one = (k, [label, fmt], va, vb, pre = "") => {
+    if (same(va, vb)) return;
+    const x = chVal(fmt, va), y = chVal(fmt, vb);
+    if (x !== y) out.push({ k, f: pre + (typeof label === "function" ? label() : label), a: x, b: y });
+  };
+  Object.entries(CH_FIELDS[col] || {}).forEach(([k, fd]) => one(k, fd, a[k], b[k]));
+  const fa = filesOf(a).length, fb = filesOf(b).length;
+  if (fa !== fb) out.push({ k: "files", f: "Prílohy", a: String(fa), b: String(fb) });
+  if (col === "guests") {
+    const pa = a.people || [], pb = b.people || [];
+    pa.forEach((x, i) => { if (!pb.some(y => y.id === x.id)) out.push({ k: "p-" + x.id, t: `Odobraná osoba: ${personName(a, x, i)}` }); });
+    pb.forEach((y, i) => {
+      const x = pa.find(z => z.id === y.id), nm = personName(b, y, i);
+      if (!x) { out.push({ k: "p+" + y.id, t: `Pridaná osoba: ${nm}` }); return; }
+      Object.entries(CH_FIELDS.people).forEach(([k, fd]) => one(`${y.id}.${k}`, fd, x[k], y[k], `${nm}: `));
+    });
+  }
+  if (col === "tables" && (!same(a.columns, b.columns) || !same(a.rows, b.rows))) out.push({ k: "obsah", t: "Upravený obsah tabuľky" });
+  return out;
+}
 function trackChanges() {
   const who = trackAs || me(), now = Date.now(), cur = snapshot(), add = [];
   TRACK.forEach(([c, f]) => {
@@ -190,7 +231,8 @@ function trackChanges() {
       it.by = who; it.at = now;
       let act = p === undefined ? "add" : "edit";
       if (c === "tasks" && p !== undefined) { const was = !!JSON.parse(p).done; if (!was && it.done) act = "done"; else if (was && !it.done) act = "undone"; }
-      add.push({ col: c, item: it.id, act, label: String(it[f] || "").slice(0, 80) });
+      const ch = p === undefined ? [] : fieldDiff(c, JSON.parse(p), it);
+      add.push({ col: c, item: it.id, act, label: String(it[f] || "").slice(0, 80), ...(ch.length ? { ch } : {}) });
     });
     prev.forEach((json, id) => { if (!cur[c].has(id)) add.push({ col: c, item: id, act: "del", label: String(JSON.parse(json)[f] || "").slice(0, 80) }); });
   });
@@ -199,7 +241,15 @@ function trackChanges() {
     add.forEach(e => {
       // písanie do tej istej položky = jeden záznam (do 30 minút)
       const last = e.act === "edit" && log.slice(-20).reverse().find(l => l.item === e.item && l.by === who && (l.act === "edit" || l.act === "add") && now - l.at < 30 * 60000);
-      if (last) { last.at = now; last.label = e.label; } else log.push({ id: uid("l"), at: now, by: who, ...e });
+      if (last) {
+        last.at = now; last.label = e.label;
+        if (last.act === "edit" && e.ch) {  // zlúčiť: ostane pôvodná hodnota a posledná nová
+          const m = last.ch || [];
+          e.ch.forEach(d => { const o = m.find(x => x.k === d.k); if (!o) m.push(d); else if (d.t) o.t = d.t; else o.b = d.b; });
+          const keep = m.filter(x => x.t || x.a !== x.b).slice(0, 20);
+          if (keep.length) last.ch = keep; else delete last.ch;
+        }
+      } else log.push({ id: uid("l"), at: now, by: who, ...e });
     });
     if (log.length > 300) S.log = log.slice(-300);
   }
@@ -350,7 +400,7 @@ async function startSync(cfg) {
 const ui = {
   week: 0, sec: "all", taskGroup: "sections", taskFilter: "open", owner: "all",
   budgetView: "table",
-  guestQ: "", guestSide: "all", guestRsvp: "all", guestGroup: "all", guestView: "groups",
+  guestQ: "", guestSide: "all", guestRsvp: "all", guestGroup: "all", guestEve: "all", guestView: "groups",
   table: null, rsvpAll: false
 };
 
@@ -383,6 +433,8 @@ const cost = e => num(e.actual) > 0 ? num(e.actual) : num(e.planned);
 const left = e => Math.max(0, cost(e) - num(e.paid));
 const persons = g => g.people.length;
 const effRsvp = (g, p) => p.rsvp || g.rsvp || "neodoslane";
+const isEve = g => !!g.evening; // večerný hosť: bez obradu a večere, alkohol sa ráta
+const eveFrom = () => (S.settings.eveningTime || "").trim();
 // Skupina je len štítok na zoskupenie pozvánok (Rodina, Kamaráti…); veľké/malé písmená sa nerozlišujú.
 const NO_GROUP = "__none";
 const groupKey = g => (g.group || "").trim().toLowerCase() || NO_GROUP;
@@ -595,6 +647,9 @@ function taskNextWeek(t) {
 }
 const LOG_VERB = { add: "pridal", edit: "upravil", done: "dokončil", undone: "znovu otvoril", del: "zmazal" };
 const LOG_NOUN = { tasks: ["úlohu", "úlohy", "úloh"], guests: ["pozvánku", "pozvánky", "pozvánok"], budget: ["položku rozpočtu", "položky rozpočtu", "položiek rozpočtu"], offers: ["ponuku", "ponuky", "ponúk"], timeline: ["bod programu", "body programu", "bodov programu"], notes: ["poznámku", "poznámky", "poznámok"], tables: ["tabuľku", "tabuľky", "tabuliek"], seatTables: ["stôl", "stoly", "stolov"] };
+const CH_MAX = 6;
+const chDetail = ch => Array.isArray(ch) && ch.length ? `<ul class="ch-d">${ch.slice(0, CH_MAX).map(d => d.t ? `<li>${esc(d.t)}</li>`
+  : `<li><span class="ch-f">${esc(d.f)}:</span> <span class="ch-a">${esc(d.a)}</span> <span aria-label="zmenené na">→</span> <b>${esc(d.b)}</b></li>`).join("")}${ch.length > CH_MAX ? `<li class="muted">a ďalšie zmeny (${ch.length - CH_MAX})</li>` : ""}</ul>` : "";
 function changesCard() {
   const p = partner(); if (!p) return "";
   const items = (S.log || []).filter(l => l.by === p && num(l.at) > seenAt()).sort((a, b) => b.at - a.at);
@@ -605,7 +660,7 @@ function changesCard() {
   const nm = p === "A" ? nameA() : nameB();
   return `<section class="card pad changes" aria-labelledby="chTitle"><div class="ch-h"><h2 id="chTitle">Čo zmenil${fem(p)} ${esc(nm)}</h2><button class="btn sm" type="button" data-act="seenChanges">Videl${fem(me())} som</button></div>
     <p class="ch-sum">${esc(nm)} ${esc(summary)}.</p>
-    <ul class="ch-list">${items.slice(0, 8).map(l => `<li><span>${esc(LOG_VERB[l.act] + fem(p))} ${esc((LOG_NOUN[l.col] || ["položku"])[0])}${l.label ? ` „${esc(l.label)}“` : ""}</span><span class="muted small">${esc(whenTxt(l.at))}</span></li>`).join("")}${items.length > 8 ? `<li class="muted small">a ďalších ${items.length - 8}</li>` : ""}</ul></section>`;
+    <ul class="ch-list">${items.slice(0, 8).map(l => `<li><span>${esc(LOG_VERB[l.act] + fem(p))} ${esc((LOG_NOUN[l.col] || ["položku"])[0])}${l.label ? ` „${esc(l.label)}“` : ""}</span><span class="muted small">${esc(whenTxt(l.at))}</span>${chDetail(l.ch)}</li>`).join("")}${items.length > 8 ? `<li class="muted small">a ďalších ${items.length - 8}</li>` : ""}</ul></section>`;
 }
 function askWho() {
   $("modal").innerHTML = `<h2 id="modalTitle">Kto používa toto zariadenie?</h2>
@@ -913,7 +968,7 @@ const rsvpSeen = () => { try { return Number(localStorage.getItem(RSVP_SEEN)) ||
 function invitePayload(g) {
   const st = S.settings;
   return { token: g.rsvpToken, guest_id: g.id, title: g.name || "Pozvánka", people: g.people.map((p, i) => ({ id: p.id, name: personName(g, p, i) || `Hosť ${i + 1}`, kid: !!p.kid })),
-    deadline: rsvpDeadline(), couple: { nameA: nameA(), nameB: nameB(), date: st.date || "", time: st.time || "", ceremony: st.ceremony || "", venue: st.venue || "" } };
+    deadline: rsvpDeadline(), couple: { nameA: nameA(), nameB: nameB(), date: st.date || "", time: st.time || "", ceremony: st.ceremony || "", venue: st.venue || "", ...(isEve(g) ? { evening: true, eveningFrom: eveFrom() } : {}) } };
 }
 // zverejniť zmenené pozvánky (a zmazať tie, ktorých pozvánka už neexistuje)
 let rsvpPubTimer;
@@ -947,7 +1002,7 @@ async function pullAnswers() {
     (a.people || []).forEach(x => {
       const p = g.people.find(y => y.id === x.id); if (!p) return;
       if (x.rsvp) p.rsvp = x.rsvp;
-      if (x.menu) p.menu = x.menu;
+      if (x.menu && !isEve(g)) p.menu = x.menu;
       p.allergies = x.allergies || "";
       if (!p.kid) p.drinks = Array.isArray(x.drinks) ? x.drinks : [];
     });
@@ -1038,7 +1093,7 @@ function vSeating() {
   const at = id => allPeople().filter(x => x.p.seat === id);
   const seatedN = people.length - unseated.length, places = S.seatTables.reduce((n, t) => n + num(t.seats), 0);
   [...seatSel].forEach(k => { if (!allPeople().some(x => seatKey(x.g, x.p) === k)) seatSel.delete(k); });
-  const chip = (x, full) => { const k = seatKey(x.g, x.p); const sp = x.p.menu && x.p.menu !== "standard" ? lbl(MENU, x.p.menu) : "";
+  const chip = (x, full) => { const k = seatKey(x.g, x.p); const sp = isEve(x.g) ? "večer" : x.p.menu && x.p.menu !== "standard" ? lbl(MENU, x.p.menu) : "";
     return `<button type="button" class="chip-p ${seatSel.has(k) ? "sel" : ""} ${x.r === "nepride" ? "no" : ""}" data-act="seatPick" data-v="${esc(k)}" aria-pressed="${seatSel.has(k)}">${esc(full ? personFullName(x.g, x.p, x.i) : personName(x.g, x.p, x.i))}${x.p.kid ? `<span class="tag">dieťa</span>` : ""}${sp ? `<span class="tag">${esc(sp)}</span>` : ""}${x.r === "nepride" ? `<span class="tag">nepríde</span>` : ""}</button>`; };
   const byInv = new Map(); unseated.forEach(x => { if (!byInv.has(x.g.id)) byInv.set(x.g.id, { g: x.g, list: [] }); byInv.get(x.g.id).list.push(x); });
   const side = `<aside class="seat-free card pad" aria-label="Neusadení hostia"><h3>Neusadení <span class="muted">(${unseated.length})</span></h3>
@@ -1052,7 +1107,7 @@ function vSeating() {
       ${seatSel.size ? `<button class="btn sm primary seat-here" type="button" data-act="seatHere" data-id="${esc(t.id)}">Posadiť sem (${seatSel.size})</button>` : ""}</article>`;
   };
   // tlač: zoznam podľa stolov pre sálu a abecedný zoznam pre tabuľu
-  const printTables = S.seatTables.map(t => `<section class="pr-t"><h3>${esc(t.name)}</h3><ol>${at(t.id).filter(x => x.r !== "nepride").map(x => `<li>${esc(personFullName(x.g, x.p, x.i))}${x.p.kid ? " (dieťa)" : ""}${x.p.menu && x.p.menu !== "standard" ? ` – ${esc(lbl(MENU, x.p.menu))}` : ""}${x.p.allergies ? ` – ${esc(x.p.allergies)}` : ""}</li>`).join("")}</ol></section>`).join("");
+  const printTables = S.seatTables.map(t => `<section class="pr-t"><h3>${esc(t.name)}</h3><ol>${at(t.id).filter(x => x.r !== "nepride").map(x => `<li>${esc(personFullName(x.g, x.p, x.i))}${x.p.kid ? " (dieťa)" : ""}${isEve(x.g) ? " – večerný hosť" : x.p.menu && x.p.menu !== "standard" ? ` – ${esc(lbl(MENU, x.p.menu))}` : ""}${x.p.allergies ? ` – ${esc(x.p.allergies)}` : ""}</li>`).join("")}</ol></section>`).join("");
   const alpha = people.filter(x => seatTable(x.p.seat)).map(x => [personFullName(x.g, x.p, x.i), seatTable(x.p.seat).name]).sort((a, b) => a[0].localeCompare(b[0], "sk"));
   return `<div class="page-head no-print"><div><h2>Zasadací poriadok</h2><p>Ťuknite na hosťa (alebo na názov pozvánky) a potom na „Posadiť sem“ pri stole.</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-act="printSeating" ${seatedN ? "" : "disabled"}>Tlačiť</button><a class="btn" href="#menovky">Menovky</a><a class="btn" href="#sala">Podklady pre sálu</a><button class="btn" type="button" data-act="addSeatTables">+ Viac stolov</button><button class="btn primary" type="button" data-act="addSeatTable">+ Stôl</button></div></div>
@@ -1080,7 +1135,8 @@ function vVenueSheet() {
   const people = attending(), ok = people.filter(x => x.r === "pride"), kids = people.filter(x => x.p.kid);
   const cnt = (list, pairs, f) => pairs.map(([k, l]) => [l, list.filter(x => f(x) === k).length]).filter(x => x[1]);
   const line = rows => rows.map(([l, n]) => `<tr><td>${esc(l)}</td><td class="r num">${n}</td></tr>`).join("");
-  const special = x => [x.p.kid ? `dieťa${kidAge(x.p) ? " " + kidAge(x.p) : ""}` : "", x.p.menu && x.p.menu !== "standard" ? lbl(MENU, x.p.menu) : "", (x.p.portion || "cela") !== "cela" ? lbl(PORTIONS, x.p.portion) : "", x.p.allergies].filter(Boolean).join(" · ");
+  const dinner = people.filter(x => !isEve(x.g)), eve = people.length - dinner.length;
+  const special = x => isEve(x.g) ? ["večerný hosť, bez večere", x.p.allergies].filter(Boolean).join(" · ") : [x.p.kid ? `dieťa${kidAge(x.p) ? " " + kidAge(x.p) : ""}` : "", x.p.menu && x.p.menu !== "standard" ? lbl(MENU, x.p.menu) : "", (x.p.portion || "cela") !== "cela" ? lbl(PORTIONS, x.p.portion) : "", x.p.allergies].filter(Boolean).join(" · ");
   const tableBlock = (name, list) => `<section class="vs-t"><h3>${esc(name)} <span class="muted">· ${list.length} ${plural(list.length, "osoba", "osoby", "osôb")}</span></h3>
     <ul>${list.map(x => `<li>${esc(personFullName(x.g, x.p, x.i))}${special(x) ? ` – <b>${esc(special(x))}</b>` : ""}</li>`).join("")}</ul></section>`;
   const unseated = people.filter(x => !seatTable(x.p.seat));
@@ -1094,8 +1150,9 @@ function vVenueSheet() {
       <h2 class="vs-title">Svadba ${esc(nameA())} &amp; ${esc(nameB())}${st.date ? ` · ${esc(fmtD(st.date))}` : ""}${st.venue ? ` · ${esc(st.venue)}` : ""}</h2>
       <div class="vs-sum">
         <div class="card pad"><div class="k">Hostia spolu</div><div class="v num">${people.length}</div><div class="s">dospelí ${people.length - kids.length} · deti ${kids.length} · potvrdení ${ok.length}</div></div>
-        <div class="card pad"><div class="k">Menu</div><table class="vs-tbl">${line(cnt(people, MENU, x => x.p.menu || "standard"))}</table></div>
-        <div class="card pad"><div class="k">Porcie</div><table class="vs-tbl">${line(cnt(people, PORTIONS, x => x.p.portion || "cela"))}</table></div>
+        ${eve ? `<div class="card pad"><div class="k">Večerní hostia</div><div class="v num">${eve}</div><div class="s">bez večere${eveFrom() ? ` · prichádzajú od ${esc(eveFrom())}` : ""}<br>na večeru ${dinner.length}</div></div>` : ""}
+        <div class="card pad"><div class="k">Menu</div><table class="vs-tbl">${line(cnt(dinner, MENU, x => x.p.menu || "standard"))}</table></div>
+        <div class="card pad"><div class="k">Porcie</div><table class="vs-tbl">${line(cnt(dinner, PORTIONS, x => x.p.portion || "cela"))}</table></div>
         ${drinks.length ? `<div class="card pad"><div class="k">Odhad alkoholu</div><table class="vs-tbl">${drinks.map(d => `<tr><td>${esc(d.label)}</td><td class="r num">${esc(String(Math.ceil(d.qty)))} ${esc(d.unit)}</td></tr>`).join("")}</table></div>` : ""}
       </div>
       ${people.some(x => (x.p.allergies || "").trim()) ? `<h3 class="vs-h">Alergie a diéty</h3><ul class="vs-list">${people.filter(x => (x.p.allergies || "").trim()).map(x => `<li>${esc(personFullName(x.g, x.p, x.i))}${seatTable(x.p.seat) ? ` (${esc(seatTable(x.p.seat).name)})` : ""}: <b>${esc(x.p.allergies)}</b></li>`).join("")}</ul>` : ""}
@@ -1347,10 +1404,12 @@ function vGuests() {
   if (ui.guestSide !== "all") list = list.filter(g => (g.side || "AB") === ui.guestSide);
   if (ui.guestRsvp !== "all") list = list.filter(g => g.people.some(p => effRsvp(g, p) === ui.guestRsvp));
   if (ui.guestGroup !== "all") list = list.filter(g => groupKey(g) === ui.guestGroup);
+  if (ui.guestEve !== "all") list = list.filter(g => isEve(g) === (ui.guestEve === "eve"));
   const coming = allPeople().filter(x => x.r !== "nepride");
-  const count = (pairs, f) => pairs.map(([k, l]) => ({ k, l, n: coming.filter(x => f(x) === k).length })).filter(x => x.n);
-  const menuCounts = count(MENU, x => x.p.menu || "standard");
-  const portionCounts = count(PORTIONS, x => x.p.portion || "cela");
+  const count = (pairs, f, from = coming) => pairs.map(([k, l]) => ({ k, l, n: from.filter(x => f(x) === k).length })).filter(x => x.n);
+  const dinner = coming.filter(x => !isEve(x.g)), eveN = coming.length - dinner.length;
+  const menuCounts = count(MENU, x => x.p.menu || "standard", dinner);
+  const portionCounts = count(PORTIONS, x => x.p.portion || "cela", dinner);
   const sideCounts = count([["A", nameA()], ["B", nameB()], ["AB", "Spoloční"]], x => x.g.side || "AB");
   const allergic = coming.filter(x => (x.p.allergies || "").trim());
   const listPersons = list.reduce((a, g) => a + persons(g), 0);
@@ -1400,7 +1459,7 @@ function vGuests() {
   const hhRow = g => {
     const k = g.people.filter(p => p.kid).length, a = g.people.length - k;
     return `<tr class="hh">
-      <td class="ro"><button class="btn ghost sm hh-name" type="button" data-act="editGuest" data-id="${esc(g.id)}">${esc(g.name)}</button>${newPill(g)}
+      <td class="ro"><button class="btn ghost sm hh-name" type="button" data-act="editGuest" data-id="${esc(g.id)}">${esc(g.name)}</button>${isEve(g) ? `<span class="pill eve">Večer</span>` : ""}${newPill(g)}
         <span class="hh-sub">${a} ${plural(a, "dospelý", "dospelí", "dospelých")}${k ? ` · ${k} ${plural(k, "dieťa", "deti", "detí")}` : ""}</span>
         <span class="hh-sub inv-n">${invCount(g)} ${plural(invCount(g), "pozvánka", "pozvánky", "pozvánok")}${invMode(g) === "individualne" && invCount(g) > 1 ? " (každý svoju)" : ""}</span></td>
       <td class="ro"><span class="pill ${whoCls(g.side || "AB")}">${esc(sideName(g.side || "AB"))}</span>${g.group ? `<span class="hh-sub">${esc(g.group)}</span>` : ""}</td>
@@ -1418,8 +1477,8 @@ function vGuests() {
       <td class="ro pn"><button class="btn ghost sm" type="button" data-act="editGuest" data-id="${esc(g.id)}">${who}</button></td>
       <td class="ro small muted">${p.kid ? `Dieťa${kidAge(p) ? " · " + kidAge(p) : ""}` : "Dospelý"}</td>
       <td><select class="cell" ${attrs("rsvp")} aria-label="Odpoveď: ${who}">${opt(P_RSVP, p.rsvp || "")}</select></td>
-      <td><select class="cell" ${attrs("menu")} aria-label="Menu: ${who}">${opt(MENU, p.menu || "standard")}</select></td>
-      <td><select class="cell" ${attrs("portion")} aria-label="Porcia: ${who}">${opt(PORTIONS, p.portion || "cela")}</select></td>
+      ${isEve(g) ? `<td class="ro small muted" colspan="2">Bez večere (večerný hosť)</td>` : `<td><select class="cell" ${attrs("menu")} aria-label="Menu: ${who}">${opt(MENU, p.menu || "standard")}</select></td>
+      <td><select class="cell" ${attrs("portion")} aria-label="Porcia: ${who}">${opt(PORTIONS, p.portion || "cela")}</select></td>`}
       <td><input class="cell wide ${(p.allergies || "").trim() ? "alg" : ""}" ${attrs("allergies")} value="${esc(p.allergies)}" placeholder="–" aria-label="Alergie: ${who}"></td>
       <td class="ro small">${p.kid ? `<span class="muted">–</span>` : `<button class="btn ghost sm drink-btn" type="button" data-act="editGuest" data-id="${esc(g.id)}" aria-label="Alkohol: ${who}">${esc(drinkLabel(p)) || `<span class="muted">vyplniť</span>`}</button>`}</td>
       <td></td><td></td>
@@ -1440,15 +1499,17 @@ function vGuests() {
   ${coming.length ? `<div class="chip-rows">
     ${chipRow("Menu:", menuCounts.map(x => `<span class="chip">${esc(x.l)} <b>${x.n}</b></span>`))}
     ${chipRow("Porcie:", portionCounts.map(x => `<span class="chip">${esc(x.l)} <b>${x.n}</b></span>`))}
+    ${eveN ? chipRow("Večerní hostia:", [`<span class="chip eve">bez večere${eveFrom() ? `, od ${esc(eveFrom())}` : ""} <b>${eveN}</b></span>`]) : ""}
     ${chipRow("Podľa strany:", sideCounts.map(x => `<span class="chip ${whoCls(x.k)}">${esc(x.l)} <b>${x.n}</b></span>`))}
     ${chipRow("Alergie:", allergic.map(x => `<span class="chip alg">${esc(personFullName(x.g, x.p, x.i))}: <b>${esc(x.p.allergies)}</b></span>`))}
-    <p class="small muted" style="margin:0">Počty sú za osoby, ktoré neodmietli pozvanie.</p></div>` : ""}
+    <p class="small muted" style="margin:0">Počty sú za osoby, ktoré neodmietli pozvanie.${eveN ? " Menu a porcie sú bez večerných hostí." : ""}</p></div>` : ""}
   ${invOut}
   ${drinksOut}
   <div class="toolbar"><div class="grp">
     <input class="input" type="search" id="guestQ" data-act="guestQ" placeholder="Hľadať meno, stôl, alergiu…" value="${esc(ui.guestQ)}" aria-label="Hľadať">
     <select class="input" id="guestSide" data-act="guestSide" aria-label="Strana">${opt([["all", "Obe strany"], ["A", "Strana " + nameA()], ["B", "Strana " + nameB()], ["AB", "Spoloční"]], ui.guestSide)}</select>
     <select class="input" id="guestRsvp" data-act="guestRsvp" aria-label="Odpoveď">${opt([["all", "Každá odpoveď"], ...RSVP], ui.guestRsvp)}</select>
+    ${S.guests.some(isEve) ? `<select class="input" id="guestEve" data-act="guestEve" aria-label="Účasť">${opt([["all", "Celý deň aj večer"], ["day", "Celý deň"], ["eve", "Večerní hostia"]], ui.guestEve)}</select>` : ""}
     ${groups.length > 1 ? `<select class="input" id="guestGroup" data-act="guestGroup" aria-label="Skupina">${opt([["all", "Všetky skupiny"], ...groups.map(x => [x.key, x.name])], ui.guestGroup)}</select>` : ""}
     <div class="seg" role="group" aria-label="Zoradenie">${[["groups", "Podľa skupín"], ["abc", "Abecedne"]].map(([k, l]) => `<button type="button" data-act="guestView" data-v="${k}" aria-pressed="${ui.guestView === k}">${l}</button>`).join("")}</div>
   </div><span class="small muted">${list.length} ${plural(list.length, "pozvánka", "pozvánky", "pozvánok")} · ${listPersons} ${plural(listPersons, "osoba", "osoby", "osôb")}</span></div>
@@ -1689,8 +1750,8 @@ function personCard(p) {
       ${f("Meno", `<input class="input" data-f="name" value="${esc(p.name)}" placeholder="napr. Ema Nováková">`, "pf-wide")}
       ${f("Dospelý / dieťa", `<select class="input" data-f="kid">${opt(P_TYPE, p.kid ? "k" : "a")}</select>`)}
       ${f("Vek dieťaťa", `<input class="input" data-f="age" type="number" min="0" max="17" step="1" inputmode="numeric" value="${esc(p.age)}" placeholder="roky">`, `pf-age${p.kid ? "" : " is-off"}`)}
-      ${f("Menu", `<select class="input" data-f="menu">${opt(MENU, p.menu || "standard")}</select>`)}
-      ${f("Porcia", `<select class="input" data-f="portion">${opt(PORTIONS, p.portion || "cela")}</select>`)}
+      ${f("Menu", `<select class="input" data-f="menu">${opt(MENU, p.menu || "standard")}</select>`, "pf-food")}
+      ${f("Porcia", `<select class="input" data-f="portion">${opt(PORTIONS, p.portion || "cela")}</select>`, "pf-food")}
       ${f("Odpoveď", `<select class="input" data-f="rsvp">${opt(P_RSVP, p.rsvp || "")}</select>`)}
       ${f("Alergie / diéta", `<input class="input" data-f="allergies" value="${esc(p.allergies)}" placeholder="orechy, laktóza…">`, "pf-wide")}
       <fieldset class="pf-drinks${p.kid ? " is-off" : ""}"><legend>Alkohol</legend>
@@ -1698,10 +1759,10 @@ function personCard(p) {
       </fieldset>
     </div></div>`;
 }
-const peopleField = people => ({
+const peopleField = (people, eve) => ({
   k: "people", label: "Osoby", type: "custom", full: true,
   render: () => `<div class="people-h"><span>Osoby v pozvánke</span><span class="small muted">Menu, porcia a alergie sa nastavujú pre každého zvlášť.</span></div>
-    <div class="people-ed" id="peopleEd">${people.map(personCard).join("")}</div>
+    <div class="people-ed${eve ? " eve" : ""}" id="peopleEd">${people.map(personCard).join("")}</div>
     <div class="people-add"><button class="btn sm" type="button" data-act="addPerson" data-kid="0">+ Dospelý</button><button class="btn sm" type="button" data-act="addPerson" data-kid="1">+ Dieťa</button></div>`,
   read: el => {
     const cards = [...el.querySelectorAll(".person")];
@@ -1727,7 +1788,8 @@ function guestForm(g) {
       { k: "group", label: "Skupina", ph: "rodina, kamaráti, práca…", list: groups },
       { k: "invMode", label: "Pozvánky", type: "select", options: INV_MODES, def: "auto", full: true },
       { k: "rsvp", label: "Odpoveď za celú pozvánku", type: "select", options: RSVP },
-      peopleField(people),
+      { k: "evening", label: `Večerný hosť: bez obradu a večere${eveFrom() ? `, prichádza od ${eveFrom()}` : ""}`, type: "checkbox", full: true },
+      peopleField(people, !!(g && g.evening)),
       ...(g && (g.rsvpAt || g.rsvpNote) ? [{ k: "_rsvp", type: "custom", full: true, render: () => `<div class="hint" style="margin:0">Odpovedali cez odkaz ${esc(whenTxt(g.rsvpAt))}.${g.rsvpNote ? `<br>Odkaz pre vás: „${esc(g.rsvpNote)}“` : ""}</div>`, read: () => ({}) }] : []),
       { k: "prefs", label: "Preferencie", full: true, ph: "sedieť pri…, nepijú alkohol, obľúbená pesnička" },
       { k: "phone", label: "Telefón" },
@@ -1802,7 +1864,8 @@ function settingsForm() {
       { k: "nameA", label: "Ženích", req: true }, { k: "nameB", label: "Nevesta", req: true },
       { k: "date", label: "Dátum svadby", type: "date" }, { k: "time", label: "Čas obradu", type: "time" },
       { k: "ceremony", label: "Obrad", ph: "napr. Kostol sv. Anny" }, { k: "venue", label: "Hostina", ph: "napr. Penzión pod hájom" },
-      { k: "budget", label: "Celkový rozpočet €", type: "number", full: true },
+      { k: "eveningTime", label: "Večerní hostia od", type: "time" },
+      { k: "budget", label: "Celkový rozpočet €", type: "number" },
       { k: "_notif", type: "custom", full: true, render: () => `<div class="files-l">Upozornenia na tomto zariadení</div><div id="notifBox" class="notif"><span class="small muted">Načítavam…</span></div>`, read: () => ({}) }
     ],
     onSave: v => { S.settings = { ...S.settings, ...v }; }
@@ -1940,8 +2003,8 @@ function loadXlsx() {
 const xnum = n => Math.round(num(n) * 100) / 100;
 const yes = v => v ? "áno" : "";
 function excelSheets() {
-  const guests = [["Pozvánka", "Pozvánky", "Meno", "Dospelý / dieťa", "Vek", "Odpoveď", "Menu", "Porcia", "Alergie / diéta", "Alkohol", "Strana", "Skupina", "Stôl", "Preferencie", "Telefón", "E-mail", "Ubytovanie", "Noci", "Odvoz", "Dar", "Poznámka"]];
-  S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk")).forEach(g => g.people.forEach((p, i) => guests.push([g.name, invMode(g) === "individualne" ? "individuálna" : "spoločná", personName(g, p, i), p.kid ? "dieťa" : "dospelý", p.kid && String(p.age ?? "").trim() !== "" ? num(p.age) : "", lbl(RSVP, effRsvp(g, p)), lbl(MENU, p.menu || "standard"), lbl(PORTIONS, p.portion || "cela"), p.allergies, drinkLabel(p), sideName(g.side || "AB"), g.group, (seatTable(p.seat) || {}).name || "", g.prefs, g.phone, g.email, yes(g.lodging), num(g.nights) || "", yes(g.transport), g.gift, g.note])));
+  const guests = [["Pozvánka", "Pozvánky", "Meno", "Dospelý / dieťa", "Vek", "Odpoveď", "Účasť", "Menu", "Porcia", "Alergie / diéta", "Alkohol", "Strana", "Skupina", "Stôl", "Preferencie", "Telefón", "E-mail", "Ubytovanie", "Noci", "Odvoz", "Dar", "Poznámka"]];
+  S.guests.slice().sort((a, b) => String(a.name).localeCompare(b.name, "sk")).forEach(g => g.people.forEach((p, i) => guests.push([g.name, invMode(g) === "individualne" ? "individuálna" : "spoločná", personName(g, p, i), p.kid ? "dieťa" : "dospelý", p.kid && String(p.age ?? "").trim() !== "" ? num(p.age) : "", lbl(RSVP, effRsvp(g, p)), isEve(g) ? "večer" : "celý deň", isEve(g) ? "" : lbl(MENU, p.menu || "standard"), isEve(g) ? "bez večere" : lbl(PORTIONS, p.portion || "cela"), p.allergies, drinkLabel(p), sideName(g.side || "AB"), g.group, (seatTable(p.seat) || {}).name || "", g.prefs, g.phone, g.email, yes(g.lodging), num(g.nights) || "", yes(g.transport), g.gift, g.note])));
   const budget = [["Kategória", "Položka", "Dodávateľ", "Kontakt", "Kto platí", "Odhad €", "Cena €", "Zaplatené €", "Zostáva €", "Termín platby", "Stav", "Poznámka"]];
   S.budgetCats.forEach(c => S.budget.filter(e => e.catId === c.id).forEach(e => budget.push([c.name, e.name, e.vendor, e.contact, lbl(PAYERS, e.payer || "my"), xnum(e.planned), xnum(e.actual), xnum(e.paid), xnum(left(e)), fmtD(e.due), lbl(EXP_STATUS, e.status), e.note])));
   const tasks = [["Sekcia", "Úloha", "Kto má na starosti", "Kedy", "Termín", "Hotové", "Poznámka"]];
@@ -1952,7 +2015,7 @@ function excelSheets() {
   const offers = [["Kategória", "Názov", "Stav", "Cena €", "Cena je", "Kapacita", "Voľné termíny", "Kontakt", "Web", "Čo je v cene", "Plusy", "Mínusy", `Hodnotenie ${nameA()}`, `Hodnotenie ${nameB()}`, "Poznámka"]];
   S.offers.forEach(o => offers.push([offerCat(o), o.name, lbl(OFFER_STATUS, o.status || "tip"), num(o.price) ? xnum(o.price) : "", lbl(OFFER_UNITS, o.unit || "spolu"), num(o.capacity) || "", o.dates, o.contact, o.web, o.includes, lines(o.pros).join("; "), lines(o.cons).join("; "), num(o.rateA) || "", num(o.rateB) || "", o.note]));
   const seating = [["Stôl", "Meno", "Pozvánka", "Dospelý / dieťa", "Menu", "Alergie / diéta"]];
-  S.seatTables.forEach(t => allPeople().filter(x => x.p.seat === t.id && x.r !== "nepride").forEach(x => seating.push([t.name, personName(x.g, x.p, x.i), x.g.name, x.p.kid ? "dieťa" : "dospelý", lbl(MENU, x.p.menu || "standard"), x.p.allergies])));
+  S.seatTables.forEach(t => allPeople().filter(x => x.p.seat === t.id && x.r !== "nepride").forEach(x => seating.push([t.name, personName(x.g, x.p, x.i), x.g.name, x.p.kid ? "dieťa" : "dospelý", isEve(x.g) ? "večerný hosť, bez večere" : lbl(MENU, x.p.menu || "standard"), x.p.allergies])));
   const notes = [["Názov", "Text", "Upravené", "Prílohy"]];
   S.notes.forEach(n => notes.push([n.title, n.body, n.updated ? whenTxt(num(n.updated)) : "", filesOf(n).map(f => f.name).join(", ")]));
   const sheets = [["Hostia", guests], ["Zasadací poriadok", seating], ["Rozpočet", budget], ["Ponuky", offers], ["Checklist", tasks], ["Harmonogram", timeline], ["Poznámky", notes]];
@@ -2157,6 +2220,7 @@ document.addEventListener("change", ev => {
   if (d.act === "owner") { ui.owner = el.value; render(); return; }
   if (d.act === "guestSide") { ui.guestSide = el.value; render(); return; }
   if (d.act === "guestRsvp") { ui.guestRsvp = el.value; render(); return; }
+  if (d.act === "guestEve") { ui.guestEve = el.value; render(); return; }
   if (d.act === "guestGroup") { ui.guestGroup = el.value; render(); return; }
   if (d.bud) { const e = S.budget.find(x => x.id === d.bud); if (!e) return; e[d.k] = ["planned", "actual", "paid"].includes(d.k) ? num(el.value) : el.value; if (d.k === "status" && el.value === "zaplatene" && cost(e) > num(e.paid) && confirm("Označiť ako celé zaplatené (Zaplatené = cena)?")) e.paid = cost(e); save(); renderSoon(); return; }
   if (d.guest) { const g = S.guests.find(x => x.id === d.guest); if (!g) return; g[d.k] = el.value; save(); renderSoon(); return; }
@@ -2167,6 +2231,7 @@ document.addEventListener("change", ev => {
     return;
   }
   if (d.act === "drinkRate") { S.settings.drinkRates = { ...(S.settings.drinkRates || {}), [d.k]: el.value === "" ? "" : Math.max(0, num(el.value)) }; save(); renderSoon(); return; }
+  if (el.id === "f_evening") { const ed = $("peopleEd"); if (ed) ed.classList.toggle("eve", el.checked); return; }
   if (d.f === "kid") {
     // prepnutie dospelý/dieťa: ukáž vek a ponúkni detské menu a porciu, ak sú ešte predvolené
     const card = el.closest(".person"), kid = el.value === "k";

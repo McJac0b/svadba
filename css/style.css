@@ -668,3 +668,12 @@ body.is-day main.wrap{max-width:760px;padding-top:calc(16px + env(safe-area-inse
 .day-rest .row{font-size:17px}
 .day-rest .row.past{opacity:.5}
 .nw{white-space:nowrap}
+/* ---------- Večerní hostia ---------- */
+.pill.eve{background:#efe8f6;color:#64478a;margin-left:6px}
+.chip.eve{background:#f5f0fa;border-color:#ddd0ec;color:#64478a}
+.people-ed.eve .pf-food{display:none}
+/* ---------- Detail zmien od partnera ---------- */
+.ch-d{list-style:none;margin:2px 0 0;padding:0 0 0 12px;flex-basis:100%;display:grid;gap:1px;font-size:13px;border-left:2px solid var(--line)}
+.ch-list .ch-d li{display:block;border-top:0;padding-top:0;overflow-wrap:anywhere}
+.ch-f{color:var(--muted)}
+.ch-a{color:var(--muted)}
