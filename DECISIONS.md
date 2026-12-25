@@ -32,3 +32,14 @@
 20. **Pri prechádzke a porovnaní variantov sa bočný panel skryje**, aby scéna mala celú plochu.
 21. **Na telefóne sa sála na šírku otočí** dlhšou stranou dohora, inak by bola príliš malá.
 22. **Spodná lišta na telefóne má priehľadnosť 0,999.** Obchádza chybu Chromia, ktorá pri nepriehľadnej lište odreže vrch plátna.
+
+## Vlastná záložka a rozšírená ponuka
+
+23. **3D sála je v menu ako záložka, no ostáva samostatnou stránkou.** 3D knižnice sa tak nesťahujú, kým ju neotvoríte.
+24. **Scén môže byť viac, prvá si nechala pôvodné úložisko.** Staršie rozloženie sa teda nestratí. Zrušený import po sebe nenechá prázdnu scénu.
+25. **Splat funguje aj bez GLB.** Podlaha a rozmery sa odhadnú z bodov, preto sprievodca upozorní, keď nevyzerajú ako skutočná sála.
+26. **Zostavy sú skupiny predmetov.** Prvý klik vyberie celú skupinu, druhý jeden kus. Vnútri skupiny sa nehlásia úzke uličky ani výzdoba cez seba, skutočné prekrytie nábytku áno.
+27. **Koberec a lupienky môžu ležať pod čímkoľvek**, kontrola ich preto neporovnáva.
+28. **Hotový štýl prepíše aj výzdobu jednotlivých stolov**, aby výsledok sedel. Vráti sa jedným krokom späť.
+29. **Náhľady v ponuke sú jeden vopred nakreslený obrázok** (80 kB), nie živé 3D. Panel je tak rýchly aj na telefóne.
+30. **Všetky nové modely sú vlastný kód**, bez cudzích súborov a licencií.

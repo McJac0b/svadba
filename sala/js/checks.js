@@ -19,6 +19,7 @@ export function runChecks(p, items, planner, grid = null) {
     if (a.deco && b.deco || a.it.type === "drape" || b.it.type === "drape") continue;
     const g = gap(a.body, b.body);
     if (g.d > min + 2.5) continue;
+    if (a.t.flat && a.deco || b.t.flat && b.deco) continue; // koberec a lupienky môžu ležať kdekoľvek
     if (a.t.flat || b.t.flat) {
       if (a.t.flat && b.t.flat ? g.d < -0.02 : false) push("err", "overlap", [a.it, b.it], `${a.name} a ${b.name} sa prekrývajú.`, at(g));
       else if (a.t.flat !== b.t.flat) { const o = a.t.flat ? b : a, f = a.t.flat ? a : b, z = gap(f.body, o.zone); if (!o.deco && z.d < -0.05) push("warn", "dance", [o.it, f.it], `${o.name} zasahuje na ${f.name.toLowerCase()}.`, at(z)); }
@@ -28,8 +29,9 @@ export function runChecks(p, items, planner, grid = null) {
       const s = a.t.platform ? a : b, o = a.t.platform ? b : a;
       if (g.d < -0.02 && !o.deco) { if (roomSlack(o.body, s.body.pts) < -0.02) push("err", "overlap", [o.it, s.it], `${o.name} stojí len čiastočne na: ${s.name}.`, at(g)); continue; }
     }
-    if (a.deco || b.deco) { if (g.d < -0.05) push("warn", "deco", [a.it, b.it], `${a.name} a ${b.name} sa prekrývajú.`, at(g)); continue; }
+    if (a.deco || b.deco) { if (g.d < -0.05 && !(a.it.g && a.it.g === b.it.g)) push("warn", "deco", [a.it, b.it], `${a.name} a ${b.name} sa prekrývajú.`, at(g)); continue; }
     if (g.d < -0.02) { push("err", "overlap", [a.it, b.it], `${a.name} a ${b.name} sa prekrývajú o ${cm(-g.d)}.`, at(g)); continue; }
+    if (a.it.g && a.it.g === b.it.g) continue; // zostava, ktorú si používateľ poskladal zámerne
     const z = gap(a.zone, b.zone);
     if (z.d < -0.02) {
       const ca = a.chairs && gap(a.zone, b.body).d < -0.02, cb = b.chairs && gap(b.zone, a.body).d < -0.02;
@@ -43,14 +45,14 @@ export function runChecks(p, items, planner, grid = null) {
   }
   const room = p.room.corners;
   for (const o of L) {
-    if (o.it.type === "drape" || o.it.type === "wall") continue;
+    if (o.it.type === "drape" || o.it.type === "wall" || o.t.wall || o.t.flat && o.deco) continue;
     const s = roomSlack(o.body, room), c = centerOf(o.body);
     if (s < -0.03 && !(o.t.full && s > -0.6)) { push("err", "outside", [o.it], `${o.name} je mimo miestnosti alebo v stene.`, c); continue; }
     if (o.chairs && roomSlack(o.zone, room) < -0.03) push("warn", "wall", [o.it], `${o.name}: obsadené stoličky narážajú do steny.`, c);
     if (grid && p.settings.scanObstacles && !o.t.flat && !o.deco && gridHits(o.body, grid) > 2) push("warn", "scan", [o.it], `${o.name} stojí na mieste, kde je v skene prekážka.`, c);
   }
   p.room.openings.filter(d => d.kind === "door").forEach((d, i) => {
-    const z = doorZone(p.room, d, p.settings.door), block = L.filter(o => !o.t.flat && gap(o.zone, z).d < -0.02);
+    const z = doorZone(p.room, d, p.settings.door), block = L.filter(o => !o.t.flat && !(o.t.gate && o.it.w - 0.4 >= d.w) && gap(o.zone, z).d < -0.02);
     if (block.length) push("err", "door", block.map(o => o.it), `Dvere ${i + 1}: priestor ${cm(p.settings.door)} pred nimi zaberá ${block.map(o => o.name).join(", ")}.`, centerOf(z));
   });
   for (const it of p.items) {

@@ -36,9 +36,9 @@ Odfoťte aj zásuvky, vypínače a miesto pre DJ.
 ## Export a nahratie
 
 1. Mesh exportujte ako **GLB**, splat ako **SPZ** (alebo PLY). Preneste ich do Macu cez AirDrop.
-2. V plánovači otvorte **Stoly → 3D sála → Sála → Nahrať sken (GLB)**.
-3. Skontrolujte podlahu, kliknite na dva krížiky a zadajte odmeranú vzdialenosť, orežte okolie, uložte.
+2. V plánovači otvorte záložku **3D sála** a súbor nahrajte alebo pretiahnite do okna. GLB a splat môžete vybrať naraz.
+3. Ak rozmery sedia, stačí **Použiť sken**. Presnejšie to bude cez **Nastaviť mierku a orez**: skontrolujte podlahu, kliknite na dva krížiky a zadajte odmeranú vzdialenosť, orežte okolie, uložte.
 4. Pravítkom hore **premerajte dvere a dĺžku sály** a porovnajte s tabuľkou. Rozdiel do 5 cm na celej sále je v poriadku. Pri väčšom dajte **Upraviť** a zadajte mierku z dlhšej vzdialenosti.
-5. Splat pridáte cez **Pridať splat (SPZ, PLY)** a zarovnáte aspoň 3 rovnakými bodmi, najlepšie rohmi v rôznej výške.
+5. Ak máte iba splat, funguje aj sám, mesh je však na meranie presnejší. K meshu splat pridáte cez **Pridať splat (SPZ, PLY)** a zarovnáte aspoň 3 rovnakými bodmi, najlepšie rohmi v rôznej výške.
 
 Limity: GLB do 400 MB a 6 miliónov trojuholníkov, splat do 500 MB. Plynulý pohyb čakajte skôr do 120 MB a 2 miliónov trojuholníkov. Skeny **nikdy nedávajte do repozitára**, je verejný.

@@ -233,3 +233,17 @@ body[data-mode=walk]:not(.panel-open) .s-walk p{left:calc(50% + 44px)}
 .s-dropover{display:none;position:absolute;inset:10px;z-index:30;border:3px dashed var(--accent);border-radius:16px;background:rgba(251,242,245,.9);place-content:center;font-size:24px;color:var(--accent);pointer-events:none}
 .dropping .s-dropover{display:grid}
 @media (max-width:900px){#homeBtn span{display:none}.home .s-center{display:none}}
+
+/* náhľady v ponuke (obrázok generuje tools/sala-ikony.cjs) */
+.s-th{display:block;width:100%;aspect-ratio:4/3;border-radius:6px;margin-bottom:5px;background:#faf5f3 var(--ikony) no-repeat;background-size:1000% auto;background-position:calc(var(--x)*100%/9) calc(var(--y)*100%/(var(--rows) - 1))}
+.s-card:has(.s-th){padding:7px 7px 9px;justify-items:stretch}
+.s-q{width:100%;margin:12px 0 0}.s-q+.s-cards,.s-q+.muted{margin-top:12px}
+.s-gap{height:0}
+#panel>h2+.seg{margin-top:10px;width:100%}#panel>h2+.seg button{flex:1;padding-inline:6px}
+.s-range{display:flex;align-items:center;gap:12px;font-size:13px;margin-top:12px}.s-range input{flex:1;accent-color:var(--accent)}
+.s-more{border-top:1px solid var(--line);padding-top:12px;margin-top:12px;flex-wrap:wrap}
+.s-roles{margin:0 0 10px}
+.s-inspect .s-colrow+.s-colrow{margin-top:0}
+/* keď už scény sú, nahrávanie ustúpi zoznamu */
+.h-in:has(.h-list li) .h-drop{padding:18px 20px}.h-in:has(.h-list li) .h-drop .ic{width:28px;height:28px;margin-bottom:0}.h-in:has(.h-list li) header{margin-bottom:14px}.h-in:has(.h-list li) section{margin-top:22px}
+@media (max-width:900px){.s-cards{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}

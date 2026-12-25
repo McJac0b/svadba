@@ -10,7 +10,9 @@ Zadanie: `SVADBA_3D.md`. Vetva: `claude/focused-heisenberg-uaxhzu`.
 | 4. Výzdoba | hotové, overené (`e2e.cjs vyzdoba`) |
 | 5. Hostia | hotové, overené (`e2e.cjs hostia`) |
 | 6. Výstupy | hotové, overené (`e2e.cjs vystupy video`) |
-| 7. Testy a výkon | hotové: 13 testov logiky, 14 skupín v prehliadači (aj `planovac offline mobil vykon`), obrazovky prezreté; skutočná grafická karta a Safari neoverené |
+| 7. Testy a výkon | hotové: 17 testov logiky, 20 skupín v prehliadači (aj `planovac offline mobil vykon`), obrazovky prezreté; skutočná grafická karta a Safari neoverené |
+| 9. Vlastná záložka, nahratie scén, viac scén, splat bez GLB | hotové, overené (`e2e.cjs sceny lensplat`) |
+| 10. Rozšírená ponuka, štýly, úpravy a vzhľad sály | hotové, overené (`e2e.cjs ponuka zostavy styly uprava`) |
 | 8. Dokumentácia | hotové: README, `SKENOVANIE.md`, `REPORT.md`, `PRODUCT_NOTES.md` |
 
 ## Blokované

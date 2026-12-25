@@ -4,6 +4,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { TYPES, chairLayout, isTable } from "./catalog.js";
 import { seatsOf, decorFor, colorFor } from "./project.js";
 import { centerCount } from "./lists.js";
+import { extra } from "./models2.js";
 
 const M4 = THREE.Matrix4, V3 = THREE.Vector3;
 const rngOf = str => { let h = 2166136261; for (const c of String(str)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h = (Math.imul(h, 1664525) + 1013904223) >>> 0; return h / 4294967296; }; };
@@ -51,6 +52,7 @@ const FIX = {
   mic: () => merge([new THREE.CylinderGeometry(0.13, 0.13, 0.015, 16).translate(0, 0.008, 0), rod(0.009, [0, 0, 0], [0, 1.45, 0]), new THREE.SphereGeometry(0.03, 8, 6).translate(0, 1.47, 0)]),
   ringlight: () => new THREE.TorusGeometry(0.22, 0.022, 8, 28)
 };
+let X = null; // ďalšie modely z models2.js
 /* tvary podľa rozmerov (kľúč obsahuje čísla) */
 function sized(key) {
   const [k, ...a] = key.split(":"), [w, d, h, drop] = a.map(Number);
@@ -69,6 +71,7 @@ function sized(key) {
     for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 22) * 0.045 * (0.6 + 0.4 * (1 - p.getY(i) / h)) + Math.sin(p.getX(i) * 7) * 0.02); g.computeVertexNormals(); return g;
   }
   if (k === "wire") { const n = Math.max(2, Math.round(w / 3)), pts = []; for (let i = 0; i <= n * 10; i++) pts.push(new V3(w * i / (n * 10) - w / 2, sag(i / (n * 10), w, n), 0)); const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n * 10, 0.006, 5); g.deleteAttribute("uv"); return g; }
+  const g = X.sized(k, w, d, h); if (g) return g;
   throw new Error("Neznámy tvar " + key);
 }
 function boxRing(w, d, per) { const out = [], L = 2 * (w + d), n = Math.max(48, Math.round(L * 14)), c = [[w / 2, d / 2, 0, 1, -1, 0, w], [-w / 2, d / 2, -1, 0, 0, -1, d], [-w / 2, -d / 2, 0, -1, 1, 0, w], [w / 2, -d / 2, 1, 0, 0, 1, d]]; let ph = 0;
@@ -82,9 +85,12 @@ export const MATS = {
   cloth: std({ roughness: 0.95, side: THREE.DoubleSide }), wood: std({ roughness: 0.55 }), matte: std({ roughness: 0.85 }), metal: std({ roughness: 0.3, metalness: 0.75 }),
   porcelain: std({ roughness: 0.25 }), glass: new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }),
   petal: std({ roughness: 0.9 }), leaf: std({ roughness: 0.8, side: THREE.DoubleSide }), rubber: std({ roughness: 0.3 }), wax: std({ roughness: 0.6, emissive: "#ffb066", emissiveIntensity: 0.05 }),
-  glow: new THREE.MeshBasicMaterial({ toneMapped: false })
+  glow: new THREE.MeshBasicMaterial({ toneMapped: false }),
+  acryl: new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0, transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false, color: "#eaf2f6" }), glassC: new THREE.MeshStandardMaterial({ roughness: 0.15, metalness: 0, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }),
+  beam: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), sheer: new THREE.MeshStandardMaterial({ roughness: 1, transparent: true, opacity: 0.82, side: THREE.DoubleSide }),
+  paper: std({ roughness: 0.9, emissive: "#ffe9c8", emissiveIntensity: 0.22 }), mirror: new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 1, flatShading: true })
 };
-const NOSHADOW = new Set(["glass", "glow"]);
+const NOSHADOW = new Set(["glass", "glow", "acryl", "glassC", "beam"]);
 
 /* ---------- skladanie predmetov z dielov ---------- */
 function bouquet(add, rnd, y, r, v, c, n) {
@@ -96,35 +102,40 @@ function pillarCandle(add, x, y, z, h) { add("cylS", "wax", "#fffaf0", mat4(x, y
 
 export const PARTS = {
   table(it, add, ctx) {
-    const d = ctx.decor, c = r => colorFor(ctx.v, d, r), round = it.type === "round", n = ctx.seats, H = it.h, rnd = rngOf(it.id), th = 0.035;
+    const d = ctx.decor, c = r => colorFor(ctx.v, d, r), circ = TYPES[it.type].round, round = circ || it.type === "oval", bar = it.type === "cocktail", kid = it.type === "kids" ? 0.74 : 1, n = ctx.seats, H = it.h, rnd = rngOf(it.id), th = 0.035;
     if (d.cloth === "none") {
-      const wood = it.color || "#b98d5f";
-      if (round) { add("cyl", "wood", wood, mat4(0, H - th, 0, it.w / 2, th, it.w / 2)); add("cylS", "metal", "#77706a", mat4(0, 0, 0, 0.05, H - th, 0.05)); add("cyl", "metal", "#77706a", mat4(0, 0, 0, it.w * 0.22, 0.03, it.w * 0.22)); }
+      const wood = it.color || c("wood");
+      if (round) { add("cyl", "wood", wood, mat4(0, H - th, 0, it.w / 2, th, it.d / 2)); for (const x of circ ? [0] : [-it.w * 0.24, it.w * 0.24]) { add("cylS", "metal", "#77706a", mat4(x, 0, 0, 0.05, H - th, 0.05)); add("cyl", "metal", "#77706a", mat4(x, 0, 0, it.d * 0.22, 0.03, it.d * 0.22)); } }
       else { add("box", "wood", wood, mat4(0, H - th, 0, it.w, th, it.d)); for (const x of [-1, 1]) for (const z of [-1, 1]) add("cylS", "metal", "#77706a", mat4(x * (it.w / 2 - 0.07), 0, z * (it.d / 2 - 0.07), 0.022, H - th, 0.022)); }
-    } else { const drop = d.cloth === "long" ? H - 0.012 : Math.min(0.28, H * 0.5); add(`${round ? "clothR" : "clothB"}:${r3(it.w + 0.02)}:${r3(it.d + 0.02)}:${r3(H)}:${r3(drop)}`, "cloth", c("cloth"), mat4()); if (d.cloth === "short") { if (round) { add("cylS", "metal", "#77706a", mat4(0, 0, 0, 0.05, H - 0.02, 0.05)); add("cyl", "metal", "#77706a", mat4(0, 0, 0, it.w * 0.22, 0.03, it.w * 0.22)); } else for (const x of [-1, 1]) for (const z of [-1, 1]) add("cylS", "metal", "#77706a", mat4(x * (it.w / 2 - 0.07), 0, z * (it.d / 2 - 0.07), 0.022, H - 0.02, 0.022)); } }
-    const y = H + 0.002;
-    if (d.runner) { const L = round ? it.w + 0.03 : it.w + 0.05, W = round ? Math.min(0.4, it.w * 0.25) : Math.min(0.36, it.d * 0.4); add("box", "cloth", c("runner"), mat4(0, y, 0, L, 0.004, W)); for (const s of [-1, 1]) add("box", "cloth", c("runner"), mat4(s * (L / 2 + 0.012), H - 0.22, 0, 0.006, 0.225, W)); }
-    const top = d.runner ? y + 0.004 : y;
+    } else if (bar && d.cloth === "long") { add(`stretch:${r3(it.w)}:0:${r3(H)}`, "cloth", c("cloth"), mat4()); add("cylS", "cloth", c("runner"), mat4(0, H * 0.47, 0, it.w * 0.275, 0.07, it.w * 0.275)); }
+    else { const drop = d.cloth === "long" ? H - 0.012 : d.cloth === "mid" ? H * 0.55 : Math.min(0.28, H * 0.5); add(`${round ? "clothR" : "clothB"}:${r3(it.w + 0.02)}:${r3(it.d + 0.02)}:${r3(H)}:${r3(drop)}`, "cloth", c("cloth"), mat4()); if (d.overlay && !bar) add(`${round ? "clothR" : "clothB"}:${r3(it.w + 0.045)}:${r3(it.d + 0.045)}:${r3(H + 0.003)}:${r3(Math.min(0.2, drop * 0.7))}`, "cloth", c("runner"), mat4()); if (d.cloth !== "long") { if (round) { add("cylS", "metal", "#77706a", mat4(0, 0, 0, 0.05, H - 0.02, 0.05)); add("cyl", "metal", "#77706a", mat4(0, 0, 0, it.d * 0.22, 0.03, it.d * 0.22)); } else for (const x of [-1, 1]) for (const z of [-1, 1]) add("cylS", "metal", "#77706a", mat4(x * (it.w / 2 - 0.07), 0, z * (it.d / 2 - 0.07), 0.022, H - 0.02, 0.022)); } }
+    const y = H + (d.overlay ? 0.006 : 0.002);
+    if (d.runner && !bar) { const L = round ? it.w + 0.03 : it.w + 0.05, W = round ? Math.min(0.4, it.w * 0.25) : Math.min(0.36, it.d * 0.4); add("box", "cloth", c("runner"), mat4(0, y, 0, L, 0.004, W)); for (const s of [-1, 1]) add("box", "cloth", c("runner"), mat4(s * (L / 2 + 0.012), H - 0.22, 0, 0.006, 0.225, W)); }
+    const top = d.runner && !bar ? y + 0.004 : y;
     for (const s of chairLayout(it, n)) {
-      const m = mat4(s.x, 0, s.z, 1, 1, 1, s.rot);
-      if (d.cover === "cover" || d.cover === "sash") add("cover", "cloth", c("cloth"), m); else { add("chair", "wood", c("metal"), m); add("pad", "cloth", "#f6f0e8", m); }
+      const m = mat4(s.x, 0, s.z, kid, kid, kid, s.rot);
+      if (bar) { add("stool", "wood", c("chair"), mat4(s.x * 1.12, 0, s.z * 1.12, 1, 1, 1, s.rot)); continue; }
+      if (d.cover === "cover" || d.cover === "sash") add("cover", "cloth", c("cloth"), m); else X.chair(add, d, c, m);
       if (d.cover === "sash") { add("sash", "cloth", c("napkin"), m); add("bow", "cloth", c("napkin"), m); } else if (d.cover === "bow") add("bow", "cloth", c("napkin"), m);
       const [px, pz] = s.plate, at = (x, z, k = 1) => mat4(px, y, pz, 1, 1, 1, s.rot).multiply(mat4(x, 0, z, k));
-      if (d.plates) { add("plate", "metal", c("metal"), at(0, 0, 1.12)); add("plate", "porcelain", "#ffffff", mat4(px, y + 0.006, pz)); add("cutlery", "metal", "#d5d2cc", at(0, 0)); }
-      if (d.napkins) add("napkin", "cloth", c("napkin"), mat4(px, y + (d.plates ? 0.01 : -0.012), pz, 1, 1, 1, s.rot));
+      if (d.plates) { if (d.charger) add("plate", "metal", c("metal"), at(0, 0, 1.12)); add("plate", "porcelain", c("plate"), mat4(px, y + 0.006, pz)); add("cutlery", "metal", "#d5d2cc", at(0, 0)); }
+      if (d.napkins && d.fold === "flat") add("napFlat", "cloth", c("napkin"), at(-0.178, 0)); else if (d.napkins && d.fold === "roll") { add("napRoll", "cloth", c("napkin"), mat4(px, y + (d.plates ? 0.012 : 0), pz, 1, 1, 1, s.rot + 0.5)); add("ring", "metal", c("metal"), mat4(px, y + (d.plates ? 0.034 : 0.022), pz, 0.024, 0.024, 0.5, s.rot + 0.5)); } else if (d.napkins) add("napkin", "cloth", c("napkin"), mat4(px, y + (d.plates ? 0.01 : -0.012), pz, 1, 1, 1, s.rot));
+      if (d.menu) add("menu", "matte", "#fffdf8", d.plates && (!d.napkins || d.fold !== "cone") ? mat4(px, y + 0.026, pz, 1, 1, 1, s.rot) : at(0.235, 0)); if (d.favors) { add("box", "matte", c("runner"), at(-0.13, -0.17, 0.05)); add("sph", "petal", c("flower1"), at(-0.13, -0.17).multiply(mat4(0, 0.058, 0, 0.016, 0.01, 0.016))); }
       if (d.glasses > 0) add("glass", "glass", "#ffffff", at(0.13, -0.15)); if (d.glasses > 1) add("flute", "glass", "#ffffff", at(0.06, -0.19)); if (d.glasses > 2) add("tumbler", "glass", "#ffffff", at(0.2, -0.11));
       if (d.cards) add("card", "matte", "#fffdf8", at(-0.02, -0.19));
     }
+    if (d.petals && !bar) X.spill(add, rnd, c, Math.min(60, Math.round(it.w * 14)), it.w * (round ? 0.5 : 0.85), it.d * (round ? 0.45 : 0.35), top + 0.004, 0.02);
+    if (bar) { if (d.center === "candles") pillarCandle(add, 0, y, 0, 0.09); else if (d.center !== "none") { add("bud", "porcelain", "#fbf7f1", mat4(0, y, 0, 1.3)); add("cylS", "leaf", c("green"), mat4(0, y + 0.1, 0, 0.004, 0.17, 0.004)); add("bloom", "petal", c("flower1"), mat4(0, y + 0.28, 0, 0.055)); add("leaf", "leaf", c("green"), mat4(0, y + 0.2, 0, 0.07, 0.07, 0.07, 1, -0.6)); } return; }
     const K = centerCount(it);
     for (let k = 0; k < K; k++) {
-      const x0 = round ? 0 : (k + 0.5) / K * it.w - it.w / 2, side = (i, m, R) => { const a = i / m * Math.PI * 2 + 0.4; return round ? [Math.sin(a) * R, Math.cos(a) * R] : [x0 + (i % 2 ? 1 : -1) * (0.17 + Math.floor(i / 2) * 0.12), i % 4 < 2 ? 0.05 : -0.05]; };
+      const x0 = circ ? 0 : (k + 0.5) / K * it.w - it.w / 2, side = (i, m, R) => { const a = i / m * Math.PI * 2 + 0.4; return circ ? [Math.sin(a) * R, Math.cos(a) * R] : [x0 + (i % 2 ? 1 : -1) * (0.17 + Math.floor(i / 2) * 0.12), i % 4 < 2 ? 0.05 : -0.05]; };
       const at = (g, m, col, M) => add(g, m, col, mat4(x0, 0, 0).multiply(M));
       if (d.center === "low" || d.center === "mix") { at("vaseLow", "porcelain", "#fbf7f1", mat4(0, top, 0)); bouquet(at, rnd, top + 0.1, 0.13, ctx.v, c, 13); }
-      if (d.center === "tall") { at("vaseTall", "metal", c("metal"), mat4(0, top, 0)); bouquet(at, rnd, top + 0.56, 0.24, ctx.v, c, 26); }
+      if (X.CENTER[d.center]) X.CENTER[d.center](at, rnd, top, c, K); if (d.center === "tall") { at("vaseTall", "metal", c("metal"), mat4(0, top, 0)); bouquet(at, rnd, top + 0.56, 0.24, ctx.v, c, 26); }
       if (d.center === "mix" || d.center === "candles") for (let i = 0; i < d.candles; i++) { const [x, z] = side(i, d.candles, d.center === "mix" ? 0.24 : 0.12); if (d.center === "mix") { add("cylS", "metal", c("metal"), mat4(x, top, z, 0.03, 0.012, 0.03)); candle(add, x, top + 0.012, z, 0.16 + (i % 3) * 0.05); } else pillarCandle(add, x, top, z, 0.08 + (i % 3) * 0.05); }
       if (d.center === "green") for (let i = 0; i < d.candles; i++) { const [x, z] = side(i, d.candles, it.w * 0.2); pillarCandle(add, x, top, z, 0.07 + (i % 3) * 0.04); }
     }
-    if (d.center === "green") { const L = round ? Math.PI * 2 * it.w * 0.2 : it.w * 0.9, m = Math.round(L * 34); for (let i = 0; i < m; i++) { const t = i / m, a = t * Math.PI * 2, x = round ? Math.sin(a) * it.w * 0.2 : (t - 0.5) * L, z = round ? Math.cos(a) * it.w * 0.2 : Math.sin(t * 14) * 0.03, l = 0.05 + rnd() * 0.035; add("leaf", "leaf", c("green"), mat4(x, top + 0.01 + rnd() * 0.02, z, l, l, l, rnd() * 6.28, -0.2 * rnd())); if (i % 9 === 4) add("bloom", "petal", c(rnd() < 0.5 ? "flower1" : "flower2"), mat4(x, top + 0.035, z, 0.036, 0.036, 0.036, rnd() * 6)); } }
+    if (d.center === "green") { const L = round ? Math.PI * 2 * it.w * 0.2 : it.w * 0.9, m = Math.round(L * 34); for (let i = 0; i < m; i++) { const t = i / m, a = t * Math.PI * 2, x = round ? Math.sin(a) * it.w * 0.2 : (t - 0.5) * L, z = round ? Math.cos(a) * it.d * 0.2 : Math.sin(t * 14) * 0.03, l = 0.05 + rnd() * 0.035; add("leaf", "leaf", c("green"), mat4(x, top + 0.01 + rnd() * 0.02, z, l, l, l, rnd() * 6.28, -0.2 * rnd())); if (i % 9 === 4) add("bloom", "petal", c(rnd() < 0.5 ? "flower1" : "flower2"), mat4(x, top + 0.035, z, 0.036, 0.036, 0.036, rnd() * 6)); } }
   },
   clothed(it, add, ctx) {
     const c = r => ctx.v.palette[r], round = it.type === "cake", H = it.h, rnd = rngOf(it.id);
@@ -159,8 +170,9 @@ export const PARTS = {
   picture(it, add, ctx) { if (it.wall) return; const m = ctx.v.palette.metal, b = 0.75; for (const s of [-1, 1]) add("cylS", "wood", "#a07c55", mat4(s * it.w * 0.3, 0, 0.06, 0.014, b + it.h * 0.7, 0.014, 0, -0.06)); add("cylS", "wood", "#a07c55", mat4(0, 0, -0.45, 0.012, b + it.h * 0.55, 0.012, 0, 0.32)); add("box", "wood", "#a07c55", mat4(0, b - 0.03, 0.04, it.w * 0.8, 0.025, 0.06)); },
   model() { }
 };
-const r3 = v => Math.round(v * 1000) / 1000;
-const BUILD = { round: "table", rect: "table", head: "table", buffet: "clothed", candy: "clothed", cake: "clothed", gifts: "clothed", pillar: "solid", pillarR: "solid", wall: "solid" };
+function r3(v) { return Math.round(v * 1000) / 1000; }
+X = extra({ bx, rod, lathe, merge, mat4, rngOf, bouquet, candle, pillarCandle, r3 }); Object.assign(FIX, X.FIX); for (const k of Object.keys(X.PARTS)) PARTS[k] ||= X.PARTS[k];
+const BUILD = { round: "table", rect: "table", head: "table", oval: "table", square: "table", cocktail: "table", kids: "table", buffet: "clothed", candy: "clothed", cake: "clothed", gifts: "clothed", pillar: "solid", pillarR: "solid", wall: "solid" };
 
 /* ---------- vrstva s obsahom jedného variantu ---------- */
 export class ContentLayer {
@@ -170,13 +182,13 @@ export class ContentLayer {
     this.clear(); const bk = new Map(), ctx0 = { v, planner, roomH: p.room.height, wall: p.room.wall }; const col = new THREE.Color();
     for (const it of [...p.items, ...v.items]) {
       const refs = [], add = (geo, mat, color, m) => { const k = geo + "|" + mat; if (!bk.has(k)) bk.set(k, { geo, mat, L: [], C: [] }); const b = bk.get(k); refs.push([k, b.L.length, m]); b.L.push(m); b.C.push(color); };
-      const ctx = { ...ctx0, decor: isTable(it) ? decorFor(v, it.id) : null, seats: isTable(it) ? seatsOf(it, planner) : 0 };
+      const ctx = { ...ctx0, ...(it.cols ? { v: { ...v, palette: { ...v.palette, ...it.cols } } } : {}), decor: isTable(it) ? decorFor(v, it.id) : null, seats: isTable(it) ? seatsOf(it, planner) : 0 };
       PARTS[BUILD[it.type] || it.type](it, add, ctx); this.byItem.set(it.id, refs);
-      if (it.type === "picture" || it.type === "model") { const g = new THREE.Group(); this.extra.set(it.id, g); this.group.add(g); this.assets?.fill(it, g); }
+      if (it.type === "picture" || it.type === "model" || TYPES[it.type].text) { const g = new THREE.Group(); this.extra.set(it.id, g); this.group.add(g); this.assets?.fill(it, g, v); }
     }
     for (const [k, b] of bk) {
       const mesh = new THREE.InstancedMesh(geometry(b.geo), MATS[b.mat], b.L.length); mesh.frustumCulled = false; mesh.castShadow = !NOSHADOW.has(b.mat); mesh.receiveShadow = !NOSHADOW.has(b.mat);
-      b.C.forEach((c, i) => mesh.setColorAt(i, col.set(c))); if (b.mat === "glass") mesh.renderOrder = 3; this.buckets.set(k, mesh); this.group.add(mesh); this.stats.parts += b.L.length;
+      b.C.forEach((c, i) => mesh.setColorAt(i, col.set(c))); if (NOSHADOW.has(b.mat) && b.mat !== "glow") mesh.renderOrder = 3; this.buckets.set(k, mesh); this.group.add(mesh); this.stats.parts += b.L.length;
     }
     this.stats.calls = this.buckets.size + this.extra.size;
     for (const it of [...p.items, ...v.items]) this.move(it);
@@ -187,7 +199,7 @@ export class ContentLayer {
     for (const [k, i, m] of this.byItem.get(it.id) || []) { const mesh = this.buckets.get(k); mesh.setMatrixAt(i, t.multiplyMatrices(M, m)); mesh.instanceMatrix.needsUpdate = true; }
     const g = this.extra.get(it.id); if (g) { g.position.set(it.x, it.y || 0, it.z); g.rotation.y = it.rot; }
   }
-  clear() { this.buckets.forEach(m => { this.group.remove(m); m.dispose(); }); this.extra.forEach(g => this.group.remove(g)); this.buckets.clear(); this.byItem.clear(); this.extra.clear(); this.stats = { parts: 0, calls: 0 };
+  clear() { this.buckets.forEach(m => { this.group.remove(m); m.dispose(); }); this.extra.forEach(g => { this.group.remove(g); if (g.userData.own) g.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); }); this.buckets.clear(); this.byItem.clear(); this.extra.clear(); this.stats = { parts: 0, calls: 0 };
     // rozmerové tvary (obrusy, závesy) sa pri zmene veľkosti hromadia
     if (geos.size > 160) for (const [k, g] of geos) if (k.includes(":")) { g.dispose(); geos.delete(k); } }
 }

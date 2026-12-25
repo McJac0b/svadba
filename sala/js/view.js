@@ -6,10 +6,13 @@ import { ContentLayer } from "./models.js";
 import { Room3D } from "./room3d.js";
 import { Scan3D } from "./scan3d.js";
 import { Labels } from "./labels.js";
+import { isTable } from "./catalog.js";
 import { polyBounds, circle, pointInPoly } from "./geom.js";
 
 const LIGHT = {
   day:     { env: 0.55, hemi: 1.15, sky: "#ffffff", gnd: "#d9c9b8", sun: 2.1, sunC: "#fff3e0", dir: [6, 11, -9], pts: 0, bg: "#eee7e9", tint: "#ffffff", win: "#e6f1f8" },
+  golden:  { env: 0.42, hemi: 0.8, sky: "#ffe9cf", gnd: "#c9a98a", sun: 2.9, sunC: "#ffc27e", dir: [9, 5.5, -6], pts: 0, bg: "#f3dfcf", tint: "#ffe6cc", win: "#ffdcb0" },
+  dusk:    { env: 0.26, hemi: 0.62, sky: "#b9c4ea", gnd: "#5c5060", sun: 0.55, sunC: "#b7c2f2", dir: [6, 11, -9], pts: 13, ptC: "#ffd3a0", hang: true, bg: "#5b5f7d", tint: "#a9a9c8", win: "#7f8fc4" },
   evening: { env: 0.2, hemi: 0.35, sky: "#ffe2bd", gnd: "#5b4a4a", sun: 0.75, sunC: "#ffe0bb", dir: [2, 12, 3], pts: 17, ptC: "#ffdcb0", hang: true, bg: "#2b252c", tint: "#b99a80", win: "#27324a" },
   candles: { env: 0.1, hemi: 0.28, sky: "#ffd9b0", gnd: "#4a3632", sun: 0.12, sunC: "#aab4d8", dir: [5, 11, -7], pts: 7, ptC: "#ffb877", hang: true, low: 1.9, bg: "#1a1518", tint: "#6b5446", win: "#141a2c" },
   party:   { env: 0.07, hemi: 0.2, sky: "#8f86d8", gnd: "#2a2030", sun: 0.1, sunC: "#8898ff", dir: [2, 12, 3], pts: 3, ptC: "#ffb070", spots: 160, bg: "#141119", tint: "#4a4058", win: "#0f1322" }
@@ -65,11 +68,11 @@ export class View {
   }
   moved(it) { this.layer.move(it); this.other?.byItem.has(it.id) && this.other.move(it); this.r.shadowMap.needsUpdate = true; this.invalidate(); }
   lightFor(v) {
-    const L = LIGHT[v.light] || LIGHT.day, c = this.p.room.corners, b = polyBounds(c), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, H = this.p.room.height, R = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2 + 1;
+    const L0 = LIGHT[v.light] || LIGHT.day, q = v.bright || 1, L = q === 1 ? L0 : { ...L0, env: L0.env * q, hemi: L0.hemi * q, sun: L0.sun * q, pts: L0.pts * q }, c = this.p.room.corners, b = polyBounds(c), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, H = this.p.room.height, R = Math.hypot(b.x1 - b.x0, b.z1 - b.z0) / 2 + 1;
     this.scene.environmentIntensity = L.env; this.hemi.intensity = L.hemi; this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.gnd); this.sun.intensity = L.sun; this.sun.color.set(L.sunC); this.sun.position.set(cx + L.dir[0], L.dir[1], cz + L.dir[2]); this.sun.target.position.set(cx, 0, cz);
     const s = this.sun.shadow.camera; if (s.right !== R) { Object.assign(s, { left: -R, right: R, top: R, bottom: -R, near: 0.5, far: 60 }); s.updateProjectionMatrix(); }
     // teplé svetlá: večer pod stropom, pri sviečkach nad stolmi
-    const tabs = this.p.items.filter(i => i.type === "round" || i.type === "rect" || i.type === "head"), at = []; if (L.hang || !tabs.length) for (let i = 0; i < 6; i++) at.push([b.x0 + (b.x1 - b.x0) * (0.2 + 0.3 * (i % 3)), L.low || H - 0.7, b.z0 + (b.z1 - b.z0) * (i < 3 ? 0.27 : 0.73)]); else for (let i = 0; i < 6; i++) { const t = tabs[Math.floor(i * tabs.length / 6)]; at.push([t.x, 1.35, t.z]); }
+    const tabs = this.p.items.filter(isTable), at = []; if (L.hang || !tabs.length) for (let i = 0; i < 6; i++) at.push([b.x0 + (b.x1 - b.x0) * (0.2 + 0.3 * (i % 3)), L.low || H - 0.7, b.z0 + (b.z1 - b.z0) * (i < 3 ? 0.27 : 0.73)]); else for (let i = 0; i < 6; i++) { const t = tabs[Math.floor(i * tabs.length / 6)]; at.push([t.x, 1.35, t.z]); }
     this.pts.forEach((l, i) => { l.intensity = L.pts; if (L.pts) { l.color.set(L.ptC); l.position.set(...at[i]); } l.distance = L.hang ? 16 : 11; });
     this.dance = this.p.items.find(i => i.type === "dance") || { x: cx, z: cz, w: 6 }; this.spots.forEach((l, i) => { l.intensity = L.spots || 0; l.position.set(cx + (i % 2 ? 1 : -1) * (b.x1 - b.x0) * 0.22, H - 0.15, cz + (i < 2 ? 1 : -1) * (b.z1 - b.z0) * 0.22); });
     this.bg = new THREE.Color(L.bg); this.scan.setTint(new THREE.Color(L.tint)); this.room.glass?.color.set(L.win); this.party = !!L.spots; this.anim = this.party && !this.still;

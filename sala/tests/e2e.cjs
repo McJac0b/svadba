@@ -7,7 +7,7 @@
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path"), os = require("node:os");
 const { chromium } = require("playwright");
 const ROOT = path.resolve(__dirname, "../.."), SHOTS = process.env.SHOTS, TMP = fs.mkdtempSync(path.join(os.tmpdir(), "sala-e2e-"));
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/json", ".png": "image/png", ".glb": "model/gltf-binary" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/json", ".png": "image/png", ".webp": "image/webp", ".glb": "model/gltf-binary" };
 const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html")); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r); });
 let ok = 0, bad = 0, browser, BASE, cur = "";
 const is = (c, name, extra = "") => { if (c) ok++; else { bad++; console.log(`  ✗ [${cur}] ${name} ${typeof extra === "string" ? extra : JSON.stringify(extra)}`); } return c; };
@@ -52,7 +52,7 @@ G.zaklad = async () => {
   await p.click('#addBar > [data-act="addMenu"]'); await p.click('#addMenu [data-v="rect"]'); is(await t.n() === n0 + 2, "obdĺžnikový stôl pridaný");
   await t.act("mode", "top"); await p.waitForTimeout(200); await p.keyboard.press("Escape");
   // posun v oboch pohľadoch, otočenie, kópia, zmazanie, späť a znova
-  for (const m of ["top", "3d"]) { await t.act("mode", m); await p.waitForTimeout(200); const a = await t.at(id), b0 = await t.get(id); await t.drag(a, [a[0] + 60, a[1] + 40]); const b1 = await t.get(id); is(Math.hypot(b1.x - b0.x, b1.z - b0.z) > 0.3, `ťahanie posunie stôl (${m})`, [b0, b1]); await p.keyboard.press("Control+z"); const b2 = await t.get(id); near(b2.x, b0.x, 1e-9, `späť vráti polohu (${m})`); await p.keyboard.press("Control+Shift+z"); near((await t.get(id)).x, b1.x, 1e-9, `znova (${m})`); }
+  for (const m of ["top", "3d"]) { await p.keyboard.press("Escape"); await t.act("mode", m); await p.waitForTimeout(200); const a = await t.at(id), b0 = await t.get(id); await t.drag(a, [a[0] + 60, a[1] + 40]); const b1 = await t.get(id); is(Math.hypot(b1.x - b0.x, b1.z - b0.z) > 0.3, `ťahanie posunie stôl (${m})`, [b0, b1]); await p.keyboard.press("Control+z"); const b2 = await t.get(id); near(b2.x, b0.x, 1e-9, `späť vráti polohu (${m})`); await p.keyboard.press("Control+Shift+z"); near((await t.get(id)).x, b1.x, 1e-9, `znova (${m})`); }
   const r0 = (await t.get(id)).rot; await p.click(`#inspect [data-act="rot"] >> nth=1`); is((await t.get(id)).rot !== r0, "otočenie tlačidlom"); await p.click('#inspect [data-act="copy"]'); is(await t.n() === n0 + 3, "kópia"); const cid = (await t.sel())[0]; is(cid !== id, "kópia je vybraná");
   await p.keyboard.press("Delete"); is(await t.n() === n0 + 2, "zmazanie klávesom"); await p.keyboard.press("Control+z"); is(await t.n() === n0 + 3, "zmazanie sa dá vrátiť");
   // automatické uloženie
@@ -64,7 +64,7 @@ G.zaklad = async () => {
   const l = await open({ url: "sala.html", state, unlock: false }); is(await l.S(() => !SALA.planner.ok && !SALA.planner.people.length && !document.body.textContent.includes("Barbora")), "zamknutý plánovač neukáže hostí"); await l.shot("03-zamknute"); await l.done();
 };
 
-require("./e2e-dalsie.cjs")(G, lib); require("./e2e-stare.cjs")(G, lib); require("./e2e-sceny.cjs")(G, lib);
+require("./e2e-dalsie.cjs")(G, lib); require("./e2e-stare.cjs")(G, lib); require("./e2e-sceny.cjs")(G, lib); require("./e2e-ponuka.cjs")(G, lib);
 (async () => {
   await new Promise(r => server.listen(0, "127.0.0.1", r)); BASE = `http://127.0.0.1:${server.address().port}/`;
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });

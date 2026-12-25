@@ -1,19 +1,21 @@
 /* Projekt 3D sály: vlastný kľúč v prehliadači, oddelený od stavu plánovača. Mená hostí sa sem neukladajú, len ich id. */
-import { TYPES, DEFAULT_DECOR, PALETTES, isDecor, CLOTHS, CENTERS, COVERS, LIGHTS, COLOR_ROLES } from "./catalog.js";
+import { TYPES, DEFAULT_DECOR, PALETTES, isDecor, CLOTHS, CENTERS, COVERS, LIGHTS, COLOR_ROLES, CHAIRS, FOLDS } from "./catalog.js";
 import { clamp, polyArea, ident, dist } from "./geom.js";
 
 export const VERSION = 1;
 export const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const clone = o => JSON.parse(JSON.stringify(o));
 
+export const FLOORS = [["wood", "Dubové parkety"], ["dark", "Tmavé drevo"], ["herring", "Rybia kosť"], ["tile", "Dlažba"], ["marble", "Mramor"], ["checker", "Šachovnica"], ["stone", "Kameň"], ["carpet", "Koberec"], ["concrete", "Betón"], ["grass", "Tráva"]];
+export const WALLS = [["plain", "Hladké"], ["panel", "S lištami"], ["brick", "Tehla"], ["stone", "Kameň"], ["boards", "Drevo"]];
 export const DEMO_ROOM = {
-  height: 3.8, corners: [[-10, -6.5], [10, -6.5], [10, 6.5], [-10, 6.5]], wall: "#f3ece4", floor: "wood",
+  height: 3.8, corners: [[-10, -6.5], [10, -6.5], [10, 6.5], [-10, 6.5]], wall: "#f3ece4", floor: "wood", floorTint: "#ffffff", wallStyle: "plain", ceil: "#f8f5f0", beams: false, open: false,
   openings: [
     { id: "o1", kind: "door", wall: 2, at: 10, w: 1.8, h: 2.2, y: 0 }, { id: "o2", kind: "door", wall: 3, at: 2.2, w: 0.9, h: 2.05, y: 0 },
     { id: "o3", kind: "window", wall: 0, at: 3, w: 1.8, h: 1.8, y: 0.9 }, { id: "o4", kind: "window", wall: 0, at: 6.5, w: 1.8, h: 1.8, y: 0.9 }, { id: "o5", kind: "window", wall: 0, at: 13.5, w: 1.8, h: 1.8, y: 0.9 }, { id: "o6", kind: "window", wall: 0, at: 17, w: 1.8, h: 1.8, y: 0.9 }
   ]
 };
-export const newVariant = (name, pal = 0) => ({ id: uid("v"), name, palette: { ...PALETTES[pal] }, light: "day", base: { ...DEFAULT_DECOR }, tables: {}, items: [] });
+export const newVariant = (name, pal = 0) => ({ id: uid("v"), name, palette: { ...PALETTES[pal] }, light: "day", bright: 1, base: { ...DEFAULT_DECOR }, tables: {}, items: [] });
 export const freshProject = () => {
   const v = newVariant("Variant A");
   return { app: "svadba-sala", v: VERSION, name: "Naša sála", updated: 0, room: clone(DEMO_ROOM), view: "room", scan: { mesh: null, splat: null }, items: [], variants: [v], active: v.id, templates: [], seating: {}, rules: [],
@@ -36,7 +38,9 @@ export function cleanDecor(d, full) {
   if ("cloth" in d) o.cloth = ONE(d.cloth, CLOTHS, DEFAULT_DECOR.cloth);
   if ("center" in d) o.center = ONE(d.center, CENTERS, DEFAULT_DECOR.center);
   if ("cover" in d) o.cover = ONE(d.cover, COVERS, DEFAULT_DECOR.cover);
-  for (const k of ["runner", "plates", "napkins", "cards"]) if (k in d) o[k] = !!d[k];
+  if ("chair" in d) o.chair = ONE(d.chair, CHAIRS, DEFAULT_DECOR.chair);
+  if ("fold" in d) o.fold = ONE(d.fold, FOLDS, DEFAULT_DECOR.fold);
+  for (const k of ["runner", "plates", "napkins", "cards", "charger", "overlay", "menu", "favors", "petals"]) if (k in d) o[k] = !!d[k];
   if ("glasses" in d) o.glasses = Math.round(N(d.glasses, 2, 0, 3));
   if ("candles" in d) o.candles = Math.round(N(d.candles, 3, 0, 12));
   const c = {}; for (const [k] of COLOR_ROLES) { const v = COL(OBJ(d.colors)[k], ""); if (v) c[k] = v; }
@@ -52,6 +56,10 @@ function cleanItem(it) {
   if (it.locked) o.locked = true;
   if (it.y) o.y = N(it.y, 0, -5, 20);
   if (it.color) { const c = COL(it.color, ""); if (c) o.color = c; }
+  if (it.cols && t.roles) { const c = {}; for (const k of t.roles) { const v = COL(OBJ(it.cols)[k], ""); if (v) c[k] = v; } if (Object.keys(c).length) o.cols = c; }
+  if (t.text) o.text = STR(it.text, t.text, 80);
+  if (typeof it.g === "string" && /^[\w-]{1,40}$/.test(it.g)) o.g = it.g; // skupina predmetov, ktoré sa hýbu spolu
+  if (it.lit) o.lit = true;
   if (it.file) o.file = ID(it.file, "f");
   if (it.wall) o.wall = true;
   if (it.k) o.k = N(it.k, 1, 1e-5, 1e5);
@@ -81,7 +89,7 @@ export function cleanRoom(r) {
   r = OBJ(r); let corners = ARR(r.corners).filter(p => Array.isArray(p) && p.length === 2 && p.every(x => typeof x === "number" && isFinite(x))).map(p => p.map(v => clamp(v, -500, 500))).slice(0, 60);
   if (corners.length < 3 || Math.abs(polyArea(corners)) < 0.5) corners = clone(DEMO_ROOM.corners);
   const n = corners.length;
-  return { height: N(r.height, 3.5, 1.8, 20), corners, wall: COL(r.wall, "#f3ece4"), floor: ["wood", "tile", "carpet", "concrete"].includes(r.floor) ? r.floor : "wood",
+  return { height: N(r.height, 3.5, 1.8, 20), corners, wall: COL(r.wall, "#f3ece4"), floor: ONE(r.floor, FLOORS, "wood"), floorTint: COL(r.floorTint, "#ffffff"), wallStyle: ONE(r.wallStyle, WALLS, "plain"), ceil: COL(r.ceil, "#f8f5f0"), beams: !!r.beams, open: !!r.open,
     openings: ARR(r.openings).filter(o => o && Number.isInteger(o.wall) && o.wall >= 0 && o.wall < n).slice(0, 80).map(o => ({ id: ID(o.id, "o"), kind: o.kind === "window" ? "window" : "door", wall: o.wall, at: N(o.at, 1, 0, 1000), w: N(o.w, 0.9, 0.3, 20), h: N(o.h, 2, 0.2, 10), y: N(o.y, 0, 0, 10) })) };
 }
 /* Vráti opravený projekt, alebo vyhodí zrozumiteľnú chybu. */
@@ -94,8 +102,8 @@ export function cleanProject(p) {
   const seen = new Set(), refs = new Set(), uniq = it => { if (!it) return false; if (seen.has(it.id)) it.id = uid("i"); seen.add(it.id); if (it.ref) { if (refs.has(it.ref)) { it.seats ??= TYPES[it.type].seats; delete it.ref; } else refs.add(it.ref); } return true; };
   o.items = ARR(p.items).slice(0, 600).map(cleanItem).filter(it => it && !isDecor(it.type)).filter(uniq);
   const vs = ARR(p.variants).filter(v => v && typeof v === "object").slice(0, 12).map(v => ({
-    id: ID(v.id, "v"), name: STR(v.name, "Variant") || "Variant", light: ONE(v.light, LIGHTS, "day"), base: cleanDecor(v.base, true),
-    palette: Object.fromEntries([["name", STR(OBJ(v.palette).name)], ...COLOR_ROLES.map(([k]) => [k, COL(OBJ(v.palette)[k], PALETTES[0][k])])]),
+    id: ID(v.id, "v"), name: STR(v.name, "Variant") || "Variant", light: ONE(v.light, LIGHTS, "day"), bright: N(v.bright, 1, 0.4, 1.8), base: cleanDecor(v.base, true),
+    palette: Object.fromEntries([["name", STR(OBJ(v.palette).name)], ...COLOR_ROLES.map(([k]) => [k, COL(OBJ(v.palette)[k], k === "chair" ? COL(OBJ(v.palette).metal, PALETTES[0].metal) : PALETTES[0][k])])]),
     tables: Object.fromEntries(Object.entries(OBJ(v.tables)).filter(([k]) => /^[\w:.-]{1,80}$/.test(k) && k !== "__proto__").map(([k, d]) => [k, cleanDecor(d, true)])),
     items: ARR(v.items).slice(0, 300).map(cleanItem).filter(it => it && isDecor(it.type)).filter(uniq)
   }));

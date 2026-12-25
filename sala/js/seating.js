@@ -24,7 +24,7 @@ export function moveSeat(p, planner, it, from, to) {
   seats.forEach((person, i) => { if (person) p.seating[person.key] = { t: it.ref, i }; });
 }
 export function neighbours(it, n, i, j) {
-  if (it.type === "round") return n > 1 && ((i - j + n) % n === 1 || (j - i + n) % n === 1);
+  if (it.type === "round" || it.type === "oval" || it.type === "cocktail") return n > 1 && ((i - j + n) % n === 1 || (j - i + n) % n === 1);
   const L = chairLayout(it, n), d = Math.hypot(L[i].x - L[j].x, L[i].z - L[j].z);
   const pitch = L[i].rot === L[j].rot ? Math.min(...L.filter((c, k) => k !== i && c.rot === L[i].rot).map(c => Math.hypot(c.x - L[i].x, c.z - L[i].z))) * 1.1 : 0.95;
   return d <= pitch;

@@ -1,6 +1,6 @@
 /* 3D sála: stav, výber, ťahanie, klávesy. Panely sú v panels.js, sprievodca skenom v scanflow.js, výstupy v outputs.js. */
 import { Store, uid, seatsOf, openingPos, freshProject, scanBase } from "./project.js";
-import { TYPES, bodyShape, zoneShape, isTable, isDecor, labelOf, chairLayout, toWorld } from "./catalog.js";
+import { SETS, THUMBS, TYPES, bodyShape, zoneShape, isTable, isDecor, labelOf, chairLayout, toWorld } from "./catalog.js";
 import { readPlanner, parsePlanner, demoState, PLANNER_KEY, seatedAt } from "./planner.js";
 import { gap, boundsOf, circle, rect, roomSlack, clamp, dist, normAngle, closestOnPoly, selfIntersects, polyBounds } from "./geom.js";
 import { runChecks, distancesFor, doorZone } from "./checks.js";
@@ -26,6 +26,7 @@ export const A = {
   get p() { return store.p; }, get v() { return store.v; }, get all() { return store.all; }, get one() { return A.sel.size === 1 ? store.item([...A.sel][0]) : null; },
   commit: (l, f) => store.commit(l, f), quiet: f => store.quiet(f)
 };
+document.documentElement.style.setProperty("--ikony", `url("${document.getElementById("ikony").href}")`); document.documentElement.style.setProperty("--rows", Math.ceil(THUMBS.length / 10));
 window.SALA = A; // na ladenie a testy
 
 /* ---------- plánovač ---------- */
@@ -96,6 +97,8 @@ export function drawTools(guides = []) {
 A.recheckAll = recheck; A.drawTools = drawTools; A.sync = sync; A.renderAll = renderAll;
 
 /* ---------- výber a úpravy ---------- */
+/* klik na predmet zo skupiny vyberie celú skupinu, ďalší klik len jeho */
+const mates = id => { const it = store.item(id); return it?.g ? A.all.filter(i => i.g === it.g).map(i => i.id) : [id]; };
 export function select(ids, add) { if (!add) A.sel.clear(); for (const i of [].concat(ids || [])) if (add && A.sel.has(i)) A.sel.delete(i); else A.sel.add(i); drawTools(); renderAll(); }
 A.select = select;
 export function setTab(t) { A.tab = t; document.body.classList.add("panel-open"); A.pads(); if (A.tool && !A.wiz) setTool(null); drawTools(); renderAll(); $("panel").scrollTop = 0; }
@@ -115,13 +118,34 @@ function freeSpot(it, cx, cz) {
 }
 export function viewCenter() { const V = A.view, b = V.el.getBoundingClientRect(), pad = V.pad || { l: 0, r: 0 }, c = V.floorAt(b.left + (b.width + pad.l - pad.r) / 2, b.top + b.height * 0.55) || [0, 0]; const q = closestOnPoly(c, A.p.room.corners), B = polyBounds(A.p.room.corners); return roomSlack(circle(c[0], c[1], 0.3), A.p.room.corners) > 0 ? c : [(q.pt[0] + (B.x0 + B.x1) / 2) / 2, (q.pt[1] + (B.z0 + B.z1) / 2) / 2]; }
 export function addItem(type, over = {}, near = null) {
-  const t = TYPES[type], it = { id: uid("i"), type, x: 0, z: 0, rot: 0, w: t.w, d: t.d, h: t.h, ...(t.table ? { seats: t.seats } : {}), ...over }; const c = near || viewCenter();
-  if (type === "drape") { const q = closestOnPoly(c, A.p.room.corners), o = { wall: q.i, at: q.t * dist(A.p.room.corners[q.i], A.p.room.corners[(q.i + 1) % A.p.room.corners.length]), w: it.w }, w = openingPos(A.p.room, o); it.x = w.x + w.nx * 0.12; it.z = w.z + w.nz * 0.12; it.rot = Math.atan2(w.nx, w.nz); it.h = Math.min(it.h, A.p.room.height - 0.1); }
+  const t = TYPES[type], it = { id: uid("i"), type, x: 0, z: 0, rot: 0, w: t.w, d: t.d, h: t.h, ...(t.table ? { seats: t.seats } : {}), ...(t.y ? { y: t.y } : {}), ...(t.text ? { text: t.text } : {}), ...over }; const c = near || viewCenter();
+  if (type === "drape" || t.wall) { const q = closestOnPoly(c, A.p.room.corners), o = { wall: q.i, at: q.t * dist(A.p.room.corners[q.i], A.p.room.corners[(q.i + 1) % A.p.room.corners.length]), w: it.w }, w = openingPos(A.p.room, o); const o2 = t.wall ? it.d / 2 + 0.02 : 0.12; it.x = w.x + w.nx * o2; it.z = w.z + w.nz * o2; it.rot = Math.atan2(w.nx, w.nz); it.h = Math.min(it.h, A.p.room.height - 0.1); }
   else if (t.hang) { it.x = c[0]; it.z = c[1]; it.h = Math.min(it.h, A.p.room.height - 0.2); }
   else if (!freeSpot(it, ...c)) toast("V sále už nie je voľné miesto, predmet som dal do stredu záberu.");
   commitSel(`Pridať: ${t.label}`, () => store.add(it), [it.id]); return it;
 }
 A.addItem = addItem;
+/* hotová zostava: predmety v jednej skupine, na najbližšie miesto, kam sa celá zmestí */
+export function addSet(k) {
+  const S = SETS.find(s => s.k === k), gid = uid("g"), L = S.items.map(([type, x, z, deg, o = {}]) => { const t = TYPES[type]; return { id: uid("i"), type, x, z, rot: deg * Math.PI / 180, w: t.w, d: t.d, h: t.h, ...(t.table ? { seats: t.seats } : {}), ...(t.y ? { y: t.y } : {}), ...(t.text ? { text: t.text } : {}), g: gid, ...o }; });
+  const others = A.all.filter(o => !TYPES[o.type].flat && !TYPES[o.type].hang).map(place).concat(A.p.room.openings.filter(o => o.kind === "door").map(o => ({ zone: doorZone(A.p.room, o, Math.max(0, A.p.settings.door - 0.3)) }))), poly = A.p.room.corners, b = polyBounds(poly), solid = L.filter(i => !TYPES[i.type].flat), c0 = viewCenter(); let spot = null;
+  const ok = (x, z) => L.every(i => roomSlack(place({ ...i, x: i.x + x, z: i.z + z })[isTable(i) ? "zone" : "body"], poly) >= 0) && solid.every(i => { const m = place({ ...i, x: i.x + x, z: i.z + z }); return others.every(o => gap(m.zone, o.zone).d >= 0.3); });
+  const at = []; for (let x = b.x0; x <= b.x1; x += 0.5) for (let z = b.z0; z <= b.z1; z += 0.5) at.push([x, z]); at.sort((p, q) => dist(p, c0) - dist(q, c0)); spot = at.find(q => ok(...q));
+  if (!spot) { spot = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2]; toast("Zostava sa na voľné miesto nezmestí, dal som ju do stredu. Posuňte ju alebo uberte predmety.", 5000); }
+  L.forEach(i => { i.x += spot[0]; i.z += spot[1]; i.h = TYPES[i.type].hang || i.type === "flowerwall" ? Math.min(i.h, A.p.room.height - 0.1) : i.h; }); commitSel(`Pridať: ${S.name}`, () => L.forEach(i => store.add(i)), L.map(i => i.id));
+}
+A.addSet = addSet;
+/* kópia predmetu aj s jeho výzdobou stola */
+function cloneItem(i, x, z, rot, map) { const n = { ...JSON.parse(JSON.stringify(i)), id: uid("i"), x, z, rot }; delete n.locked; if (n.g) { if (!map.has(n.g)) map.set(n.g, uid("g")); n.g = map.get(n.g); } if (n.ref) { n.seats = seatsOf(i, A.planner); delete n.ref; } store.add(n); A.p.variants.forEach(v => { if (v.tables[i.id]) v.tables[n.id] = JSON.parse(JSON.stringify(v.tables[i.id])); }); return n.id; }
+/* rozkopírovanie do mriežky (cols × rows, medzera gapM) alebo do kruhu (cols kusov, polomer r) */
+export function arraySel({ shape, cols, rows, gapM, r }) {
+  const src = [...A.sel].map(i => store.item(i)).filter(Boolean); if (!src.length) return; const made = src.map(i => i.id), S = src.map(i => boundsOf(zoneShape(i, isTable(i) ? seatsOf(i, A.planner) : 0))), b = { x0: Math.min(...S.map(s => s.x0)), x1: Math.max(...S.map(s => s.x1)), z0: Math.min(...S.map(s => s.z0)), z1: Math.max(...S.map(s => s.z1)) }, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+  const w = b.x1 - b.x0 + gapM, d = b.z1 - b.z0 + gapM, B = polyBounds(A.p.room.corners), sx = cx + w * (cols - 1) > B.x1 && cx - w * (cols - 1) >= B.x0 ? -1 : 1, sz = cz + d * (rows - 1) > B.z1 && cz - d * (rows - 1) >= B.z0 ? -1 : 1;
+  if (shape === "circle") for (let k = 1; k < cols; k++) { const a = k / cols * Math.PI * 2, C = Math.cos(a), N = Math.sin(a), oz = cz + r, m = new Map(); src.forEach(i => { const x = i.x - cx, z = i.z - oz; made.push(cloneItem(i, cx + x * C + z * N, oz - x * N + z * C, normAngle(i.rot + a), m)); }); }
+  else for (let q = 0; q < rows; q++) for (let k = 0; k < cols; k++) if (q || k) { const m = new Map(); src.forEach(i => made.push(cloneItem(i, i.x + sx * k * w, i.z + sz * q * d, i.rot, m))); }
+  A.sel = new Set(made); store.settle("Rozkopírovať"); const out = A.all.filter(i => A.sel.has(i.id) && roomSlack(bodyShape(i), A.p.room.corners) < 0).length; if (out) toast(`${out} ${out === 1 ? "kópia je" : "kópií je"} mimo sály. Vrátite to cez Ctrl+Z.`, 5000);
+}
+A.arraySel = arraySel;
 function commitSel(label, fn, ids) { fn(); A.sel = new Set(ids); store.settle(label); }
 A.commitSel = commitSel;
 export function placeTables(ids) { // stoly z plánovača
@@ -138,7 +162,7 @@ export function copySel() {
   for (const [dx, dz] of [[w, 0], [-w, 0], [0, h], [0, -h], [w, h], [-w, h], [w, -h], [-w, -h]]) if (src.every(i => { const m = place({ ...i, x: i.x + dx, z: i.z + dz }); return roomSlack(m.body, A.p.room.corners) >= 0 && others.every(o => gap(m.zone, o.zone).d >= 0); })) { off = [dx, dz]; break; }
   if (!off && src.length === 1 && !TYPES[src[0].type].hang) { const t = { ...src[0], id: "tmp" }; freeSpot(t, src[0].x, src[0].z); off = [t.x - src[0].x, t.z - src[0].z]; }
   off ||= [0.4, 0.4];
-  for (const i of src) { const n = { ...JSON.parse(JSON.stringify(i)), id: uid("i"), x: i.x + off[0], z: i.z + off[1] }; delete n.locked; if (n.ref) { n.seats = seatsOf(i, A.planner); delete n.ref; } store.add(n); A.p.variants.forEach(v => { if (v.tables[i.id]) v.tables[n.id] = JSON.parse(JSON.stringify(v.tables[i.id])); }); made.push(n.id); }
+  const gm = new Map(); for (const i of src) made.push(cloneItem(i, i.x + off[0], i.z + off[1], i.rot, gm));
   A.sel = new Set(made); store.settle("Kopírovať");
 }
 A.copySel = copySel;
@@ -172,7 +196,7 @@ function snap(L, start, dx, dz, free) {
 /* ---------- myš a dotyk ---------- */
 let g = null, lastCheck = 0; const touches = new Set();
 function hitItem(e) {
-  const V = A.view, L = A.all.map(it => { const t = TYPES[it.type], h = heightOf(it, A.p.room.height), y = it.y || 0; return { id: it.id, shape: t.table ? zoneShape(it, seatsOf(it, A.planner)) : t.hang ? rect(it.x, it.z, it.w, 0.35, it.rot) : it.type === "drape" ? rect(it.x, it.z, it.w, 0.3, it.rot) : bodyShape(it), y0: t.hang ? h - 0.35 : y, y1: y + Math.max(h, 0.03), back: (V.mode === "top" ? (t.hang ? -200 : 0) : 0) + (t.flat ? 0.5 : t.platform ? 0.2 : 0) }; });
+  const V = A.view, L = A.all.map(it => { const t = TYPES[it.type], h = heightOf(it, A.p.room.height), y = it.y || 0; return { id: it.id, shape: t.table ? zoneShape(it, seatsOf(it, A.planner)) : t.hang ? rect(it.x, it.z, it.w, Math.max(0.35, it.d), it.rot) : it.type === "drape" ? rect(it.x, it.z, it.w, 0.3, it.rot) : bodyShape(it), y0: t.hang ? h - 0.35 : y, y1: y + Math.max(h, 0.03), back: (V.mode === "top" ? (t.hang && it.d < 1 ? -200 : 0) : 0) + (t.hang && it.d >= 1 ? 300 : 0) + (t.flat ? 0.5 : t.platform ? 0.2 : 0) }; });
   return V.hitShapes(e.clientX, e.clientY, L)?.id || null;
 }
 A.hitItem = hitItem;
@@ -194,13 +218,14 @@ function move(e) {
   if (!g || e.pointerId !== g.id) { if (!g && e.target === V.el && e.pointerType === "mouse" && V.mode !== "walk" && !A.tool && !V.split && !e.buttons) V.el.style.cursor = V.hitHandle(e.clientX, e.clientY, 15) ? "grab" : hitItem(e) ? "move" : ""; if (A.tool?.hover && !g) A.tool.hover(e); return; }
   if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < (e.pointerType === "touch" ? 9 : 4)) return; const first = !g.moved; g.moved = true;
   if (g.type === "items") {
-    if (first) { if (!A.sel.has(g.hit)) select(g.hit, g.shift); g.L = movable(); if (!g.L.length) toast("Predmet je zamknutý."); g.start = g.L.map(i => [i.x, i.z]); }
+    if (first) { if (!A.sel.has(g.hit)) select(mates(g.hit), g.shift); g.L = movable(); if (!g.L.length) toast("Predmet je zamknutý."); g.start = g.L.map(i => [i.x, i.z]); }
     const q = V.floorAt(e.clientX, e.clientY); if (!q || !g.at || !g.L.length) return; const s = snap(g.L, g.start, q[0] - g.at[0], q[1] - g.at[1], e.altKey);
     g.L.forEach((it, i) => { it.x = g.start[i][0] + s.dx; it.z = g.start[i][1] + s.dz; V.moved(it); }); const now = performance.now(); if (now - lastCheck > 70) { lastCheck = now; recheck(); } drawTools(s.guides); return;
   }
   if (g.type === "marquee") { const b = V.floorAt(e.clientX, e.clientY); g.b = b; if (b) { const [x0, x1] = [g.a[0], b[0]].sort((a, b) => a - b), [z0, z1] = [g.a[1], b[1]].sort((a, b) => a - b); g.box = { x0, x1, z0, z1 }; const r = rect((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0); V.drawTool({ outlines: [{ shape: r, color: ACC, w: 0.03 }], fills: [{ shape: r, color: ACC, op: 0.1 }] }); } return; }
   if (g.type === "handle") return handleMove(e);
 }
+function pickHit({ hit, shift }) { const m = mates(hit); select(!shift && m.length > 1 && m.length === A.sel.size && A.sel.has(hit) ? hit : m, shift); }
 function handleMove(e) {
   const V = A.view, h = g.h; if (h.move) return h.move(e); const q = V.floorAt(e.clientX, e.clientY); if (!q) return;
   if (h.key === "rot") { const it = A.one; if (!it) return; let a = Math.atan2(q[0] - it.x, q[1] - it.z); const st = Math.PI / 12; if (!e.altKey && A.p.settings.snap) a = Math.round(a / st) * st; it.rot = normAngle(a); V.moved(it); recheck(); drawTools(); }
@@ -214,10 +239,10 @@ function up(e) {
   if (e.type === "pointercancel") { if (G.type === "items" && G.L) { G.L.forEach((it, i) => { [it.x, it.z] = G.start[i]; }); sync(); } return; }
   if (G.type === "handle") { if (G.h.end) return G.h.end(e, G.moved); if (!G.moved) { if (G.h.click) G.h.click(); return; } if (["corner", "mid"].includes(G.h.key) && selfIntersects(A.p.room.corners)) { A.p.room = JSON.parse(G.room); toast("Steny by sa križovali, vrátil som pôvodný tvar."); sync(); return; } store.settle(G.h.key === "rot" ? "Otočiť" : "Upraviť miestnosť"); return; }
   if (G.type === "marquee") { if (G.box) { const b = G.box; select(A.all.filter(i => i.x > b.x0 && i.x < b.x1 && i.z > b.z0 && i.z < b.z1).map(i => i.id)); } else drawTools(); return; }
-  if (G.type === "items") { if (G.moved) { if (G.L?.length) store.settle("Posunúť"); } else select(G.hit, G.shift); return; }
+  if (G.type === "items") { if (G.moved) { if (G.L?.length) store.settle("Posunúť"); } else pickHit(G); return; }
   if (G.moved) return;
   if (A.tool) return A.tool.click?.(e); if (A.wiz) return scanClick(A, e); if (V.split) return;
-  if (G.hit) select(G.hit, G.shift); else if (A.sel.size) select([]);
+  if (G.hit) pickHit(G); else if (A.sel.size) select([]);
 }
 
 /* ---------- nástroje: meranie, obkreslenie, dvere ---------- */
@@ -250,7 +275,7 @@ export function setMode(m) {
 }
 A.setMode = setMode;
 const keys = new Set(); A.pad = { x: 0, y: 0 }; let look = null;
-function blocked(at) { const me = circle(at[0], at[1], 0.22); if (A.view.what === "room" && roomSlack(me, A.p.room.corners) < 0) return true; return A.all.some(it => { const t = TYPES[it.type]; if (t.flat || t.hang || it.type === "drape" || it.type === "picture" && it.wall || it.y > 1.8) return false; if (it.type === "arch") return [-1, 1].some(s => { const [x, z] = toWorld(it, s * it.w / 2, 0); return gap(me, circle(x, z, 0.12)).d < 0; }); return gap(me, bodyShape(it)).d < 0; }); }
+function blocked(at) { const me = circle(at[0], at[1], 0.22); if (A.view.what === "room" && roomSlack(me, A.p.room.corners) < 0) return true; return A.all.some(it => { const t = TYPES[it.type]; if (t.flat || t.hang || it.type === "drape" || it.type === "picture" && it.wall || t.wall || it.y > 1.8) return false; if (t.gate) return [-1, 1].some(s => { const [x, z] = toWorld(it, s * it.w / 2, 0); return gap(me, circle(x, z, 0.12)).d < 0; }); return gap(me, bodyShape(it)).d < 0; }); }
 A.blocked = blocked;
 function walkFrame(dt) {
   if (A.view.mode !== "walk" || A.film) return; const c = A.view.walk, f = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0) + A.pad.y, s = (keys.has("d") ? 1 : 0) - (keys.has("a") ? 1 : 0) + A.pad.x, t = (keys.has("arrowleft") ? 1 : 0) - (keys.has("arrowright") ? 1 : 0);
@@ -284,7 +309,7 @@ async function start() {
   $("scene").addEventListener("pointerdown", down, true); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up); for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) window.addEventListener(t, walkPointer);
   window.addEventListener("keydown", onKey); window.addEventListener("keyup", e => keys.delete(e.key.toLowerCase())); window.addEventListener("blur", () => keys.clear()); V.el.addEventListener("contextmenu", e => e.preventDefault()); V.onFrame = walkFrame;
   document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) { if (b.dataset.act === "toolCancel") return setTool(null); if (b.dataset.act === "toolDone") return A.tool?.done?.(); panelAction(A, b.dataset.act, b.dataset, b, e); } });
-  document.addEventListener("change", e => { const b = e.target.closest("[data-set]"); if (b) panelChange(A, b.dataset.set, b, b.dataset); }); document.addEventListener("input", e => { const b = e.target.closest("[data-live]"); if (b) panelChange(A, b.dataset.live, b, b.dataset, true); });
+  document.addEventListener("change", e => { const b = e.target.closest("[data-set]"); if (b) panelChange(A, b.dataset.set, b, b.dataset); }); document.addEventListener("input", e => { const b = e.target.closest("[data-live]"); if (b) panelChange(A, b.dataset.live, b, b.dataset, true); if (e.target.id === "q") { A.q = e.target.value; renderPanel(A); } });
   const pad = $("pad"), knob = pad.firstElementChild; let pid = null; const padMove = e => { const b = pad.getBoundingClientRect(), R = b.width / 2, x = (e.clientX - b.left - R) / R, y = (e.clientY - b.top - R) / R, l = Math.max(1, Math.hypot(x, y)); A.pad = { x: x / l, y: -y / l }; knob.style.transform = `translate(${x / l * R * 0.6}px,${y / l * R * 0.6}px)`; }, padEnd = e => { if (e.pointerId === pid) { pid = null; A.pad = { x: 0, y: 0 }; knob.style.transform = ""; } };
   pad.addEventListener("pointerdown", e => { pid = e.pointerId; pad.setPointerCapture(pid); padMove(e); }); pad.addEventListener("pointermove", e => { if (e.pointerId === pid) padMove(e); }); for (const k of ["pointerup", "pointercancel"]) pad.addEventListener(k, padEnd);
   V.frame(A.p.room.corners); sync(); if (innerWidth <= 900) document.body.classList.remove("panel-open"); document.fonts?.ready.then(() => drawLabels());
