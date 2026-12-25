@@ -23,7 +23,9 @@ export function ask({ title, text = "", html = "", fields = [], ok = "OK", dange
 }
 export const say = (title, text) => ask({ title, text, ok: "Rozumiem", cancel: "" });
 export function busy(text) { const b = $("busy"); if (text) { b.querySelector("span").textContent = text; b.hidden = false; return new Promise(r => requestAnimationFrame(() => setTimeout(r, 0))); } b.hidden = true; }
-export function pickFile(accept) { return new Promise(r => { const i = $("file"); i.value = ""; i.accept = accept; i.onchange = () => r(i.files[0] || null); i.oncancel = () => r(null); i.click(); }); }
+/* iPhone a iPad nepoznajú prípony GLB, SPZ a PLY a súbory by zosiveli, preto tam výber neobmedzujem */
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+export function pickFile(accept, many = false) { return new Promise(r => { const i = $("file"); i.value = ""; i.accept = IOS && !/^image/.test(accept) ? "" : accept; i.multiple = many; i.onchange = () => r(many ? [...i.files] : i.files[0] || null); i.oncancel = () => r(null); i.click(); }); }
 export function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); }
 export const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const I = {
@@ -34,6 +36,6 @@ const I = {
   deco: '<circle cx="12" cy="9" r="2.4"/><path d="M12 6.6c-1.6-3.4 1.6-3.4 0 0M14.4 9c3.4-1.6 3.4 1.6 0 0M9.6 9c-3.4 1.6-3.4-1.6 0 0M12 11.4V21M12 17c2-3 5-3 5-3s0 4-5 4"/>',
   people: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-4 2.5-6 6-6s6 2 6 6"/><circle cx="17" cy="9" r="2.3"/><path d="M17 13.5c2.6 0 4 1.8 4 4.5"/>',
   room: '<path d="M4 20V5h16v15zM4 15h6v5M15 5v4"/>', check: '<path d="M4 12.5l5 5L20 6.5"/>', out: '<path d="M12 3v12M7.5 10.5L12 15l4.5-4.5M4 17v3h16v-3"/>',
-  undo: '<path d="M8 5L4 9l4 4M4 9h9a6 6 0 010 12h-3"/>', redo: '<path d="M16 5l4 4-4 4M20 9h-9a6 6 0 000 12h3"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M4 15V4h11"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', ruler: '<path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', back: '<path d="M15 5l-7 7 7 7"/>', wand: '<path d="M5 19L16 8M14 4v3M20 10h-3M18 5l-2 2M9 5v2M8 6h2"/>'
+  undo: '<path d="M8 5L4 9l4 4M4 9h9a6 6 0 010 12h-3"/>', redo: '<path d="M16 5l4 4-4 4M20 9h-9a6 6 0 000 12h3"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M4 15V4h11"/>', trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 018 0v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', ruler: '<path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', up: '<path d="M12 16V4M7 8.5L12 3.5l5 5M4 15v5h16v-5"/>', back: '<path d="M15 5l-7 7 7 7"/>', wand: '<path d="M5 19L16 8M14 4v3M20 10h-3M18 5l-2 2M9 5v2M8 6h2"/>'
 };
 export const icon = k => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${I[k] || ""}</svg>`;

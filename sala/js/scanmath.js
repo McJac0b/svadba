@@ -66,6 +66,34 @@ export function detectFloor(tris, { tol, flip = false } = {}) {
   return { n, d, rms, max: abs[Math.floor(abs.length * 0.98)] || 0, share: dev.length / pts.length, area: area * dev.length / pts.length, size };
 }
 
+/* Zo splatu (len body) urobí náhradné plôšky: priestor rozdelí na kocky a v každej obsadenej preloží rovinu cez okolité body.
+   Výsledok je rovnaké pole trojuholníkov ako z meshu, takže podlaha, orez aj prekážky sa počítajú tým istým kódom. */
+export function surfels(P) {
+  const n = P.length / 3; if (n < 200) throw new Error("Splat má príliš málo bodov.");
+  const st = Math.max(1, Math.floor(n / 30000)), ax = [0, 1, 2].map(k => { const v = []; for (let i = 0; i < n; i += st) v.push(P[i * 3 + k]); v.sort((a, b) => a - b); return [v[Math.floor(v.length * 0.01)], v[Math.ceil(v.length * 0.99) - 1]]; });
+  const e = ax.map(([a, b]) => Math.max(1e-6, b - a)), area = 2 * (e[0] * e[1] + e[1] * e[2] + e[0] * e[2]), cell = Math.max(Math.max(...e) / 130, Math.sqrt(4 * area / n));
+  const lo = ax.map(([a], k) => a - e[k] * 0.15 - cell * 2), N = ax.map(([a, b], k) => Math.ceil((b + e[k] * 0.15 - lo[k]) / cell) + 3), M = new Map();
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3] - lo[0], y = P[i * 3 + 1] - lo[1], z = P[i * 3 + 2] - lo[2], a = Math.floor(x / cell), b = Math.floor(y / cell), c = Math.floor(z / cell); if (!(a > 0 && b > 0 && c > 0 && a < N[0] - 1 && b < N[1] - 1 && c < N[2] - 1)) continue;
+    const k = (c * N[1] + b) * N[0] + a; let m = M.get(k); if (!m) M.set(k, m = new Float64Array(10)); m[0]++; m[1] += x; m[2] += y; m[3] += z; m[4] += x * x; m[5] += y * y; m[6] += z * z; m[7] += x * y; m[8] += x * z; m[9] += y * z;
+  }
+  const near = []; for (let c = -1; c <= 1; c++) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) near.push((c * N[1] + b) * N[0] + a);
+  const out = new Float32Array(M.size * 9), s = new Float64Array(10), R = cell * 0.877; let o = 0;
+  for (const [k, m] of M) {
+    s.fill(0); for (const d of near) { const q = M.get(k + d); if (q) for (let i = 0; i < 10; i++) s[i] += q[i]; } if (s[0] < 6) continue; // osamotené body vo vzduchu
+    const w = s[0], x = s[1] / w, y = s[2] / w, z = s[3] / w, xy = s[7] / w - x * y, xz = s[8] / w - x * z, yz = s[9] / w - y * z, E = eigSym([[s[4] / w - x * x, xy, xz], [xy, s[5] / w - y * y, yz], [xz, yz, s[6] / w - z * z]]);
+    const i = E.val.indexOf(Math.min(...E.val)), nn = unit(E.vec.map(r => r[i])), t = Math.abs(nn[0]) < 0.8 ? [1, 0, 0] : [0, 1, 0], u = unit([nn[1] * t[2] - nn[2] * t[1], nn[2] * t[0] - nn[0] * t[2], nn[0] * t[1] - nn[1] * t[0]]), v = [nn[1] * u[2] - nn[2] * u[1], nn[2] * u[0] - nn[0] * u[2], nn[0] * u[1] - nn[1] * u[0]], c = [m[1] / m[0] + lo[0], m[2] / m[0] + lo[1], m[3] / m[0] + lo[2]];
+    for (const [p, q] of [[1, 0], [-0.5, 0.866], [-0.5, -0.866]]) for (let j = 0; j < 3; j++) out[o++] = c[j] + R * (u[j] * p + v[j] * q);
+  }
+  if (o < 900) throw new Error("Splat je príliš riedky, sála sa z neho nedá spoznať."); return out.slice(0, o);
+}
+/* Splaty nemajú dohodnuté, kde je hore. Nábytok stojí na podlahe, takže pri strope má byť bodov v strede sály menej. */
+export function upsideDown(tris, m) {
+  const b = robustBounds(tris, m), H = b.max[1] - b.min[1], in0 = (v, k) => v > b.min[k] + (b.max[k] - b.min[k]) * 0.12 && v < b.max[k] - (b.max[k] - b.min[k]) * 0.12; let lo = 0, hi = 0;
+  for (const q of sampleTris(tris, 12000, 9).pts) { const p = apply(m, q.p); if (!in0(p[0], 0) || !in0(p[2], 2)) continue; const t = (p[1] - b.min[1]) / H; if (t > 0.06 && t < 0.4) lo++; if (t > 0.6 && t < 0.94) hi++; }
+  return hi > 40 && hi > lo * 1.6;
+}
+
 /* natočenie stien do osí: uhol okolo Y, ktorým treba sken otočiť (−45° až 45°) */
 export function wallYaw(tris, m) {
   const { pts } = sampleTris(tris, 12000, 5); let s = 0, c = 0, tot = 0;

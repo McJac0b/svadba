@@ -1,5 +1,5 @@
 /* 3D sála: stav, výber, ťahanie, klávesy. Panely sú v panels.js, sprievodca skenom v scanflow.js, výstupy v outputs.js. */
-import { Store, uid, seatsOf, openingPos, freshProject } from "./project.js";
+import { Store, uid, seatsOf, openingPos, freshProject, scanBase } from "./project.js";
 import { TYPES, bodyShape, zoneShape, isTable, isDecor, labelOf, chairLayout, toWorld } from "./catalog.js";
 import { readPlanner, parsePlanner, demoState, PLANNER_KEY, seatedAt } from "./planner.js";
 import { gap, boundsOf, circle, rect, roomSlack, clamp, dist, normAngle, closestOnPoly, selfIntersects, polyBounds } from "./geom.js";
@@ -12,15 +12,17 @@ import { heightOf } from "./models.js";
 import { $, esc, metre, toast, say, busy } from "./dom.js";
 import { Assets } from "./assets.js";
 import { renderPanel, renderInspector, renderTop, panelAction, panelChange } from "./panels.js";
+import { Scenes } from "./scenes.js";
+import { showHome, hideHome, isHome, homeAction, wizDone, initDrop } from "./home.js";
 import { ensureScan, scanClick, scanTool, buildObstacles } from "./scanflow.js";
 
 export const DEMO = /[?&]ukazka\b/.test(location.search);
 const KEY = DEMO ? "svadba-sala-ukazka-v1" : "svadba-sala-v1";
-const store = new Store(KEY, (() => { try { return localStorage; } catch (e) { return null; } })());
+const storage = (() => { try { return localStorage; } catch (e) { return null; } })(), scenes = new Scenes(storage, KEY), store = new Store(scenes.key(), storage);
 const files = new Files(DEMO ? "svadba-sala-ukazka" : "svadba-sala");
 
 export const A = {
-  store, files, demo: DEMO, planner: { ok: false, tables: [], people: [], coming: [] }, sel: new Set(), tab: "stoly", tool: null, problems: [], rules: [], seats: new Map(), grid: null, compare: null, wiz: null, box: null,
+  store, files, scenes, demo: DEMO, queue: [], job: null, planner: { ok: false, tables: [], people: [], coming: [] }, sel: new Set(), tab: "stoly", tool: null, problems: [], rules: [], seats: new Map(), grid: null, compare: null, wiz: null, box: null,
   get p() { return store.p; }, get v() { return store.v; }, get all() { return store.all; }, get one() { return A.sel.size === 1 ? store.item([...A.sel][0]) : null; },
   commit: (l, f) => store.commit(l, f), quiet: f => store.quiet(f)
 };
@@ -30,7 +32,8 @@ window.SALA = A; // na ladenie a testy
 export function loadPlanner() { A.planner = DEMO ? parsePlanner(demoState()) : readPlanner(); }
 window.addEventListener("storage", e => {
   if (e.key === PLANNER_KEY && !DEMO) { loadPlanner(); sync(); }
-  if (e.key === KEY && e.newValue) { try { store.reload(e.newValue); A.sel.clear(); toast("Projekt bol zmenený v inej karte, načítal som novú verziu."); } catch (_) { } }
+  if (e.key === store.key && !e.newValue && !store.isNew && A.view) { toast("Táto scéna bola zmazaná v inej karte."); scenes.active = null; scenes.load(); store.pending = false; store.open(scenes.key("1")); A.sel.clear(); sync(); return showHome(A); }
+  if (e.key === store.key && e.newValue) { try { store.reload(e.newValue); A.sel.clear(); toast("Projekt bol zmenený v inej karte, načítal som novú verziu."); } catch (_) { } }
 });
 window.addEventListener("pageshow", e => { if (e.persisted) { loadPlanner(); sync(); } });
 window.addEventListener("focus", () => { if (DEMO) return; const old = JSON.stringify(A.planner); loadPlanner(); if (JSON.stringify(A.planner) !== old) sync(); });
@@ -48,9 +51,9 @@ export function sync({ content = true } = {}) {
   if (!A.wiz) { const w = A.p.view === "mesh" && A.p.scan.mesh || A.p.view === "splat" && A.p.scan.splat ? A.p.view : "room"; if (V.what !== w) V.show(w); }
   drawLabels(); drawTools(); renderAll(); ensureScan(A);
 }
-export function recheck() { A.problems = runChecks(A.p, A.all, A.planner, A.p.view === "room" && !A.p.scan.mesh ? null : A.grid); }
+export function recheck() { A.problems = runChecks(A.p, A.all, A.planner, A.p.view === "room" && !scanBase(A.p) ? null : A.grid); }
 export function renderAll() { renderTop(A); renderPanel(A); renderInspector(A); if (innerWidth <= 900 && !g?.moved) A.pads?.(); }
-store.on(i => { if (i.saved) return renderTop(A); if (i.same) return renderInspector(A); sync(); });
+store.on(i => { if (i.saved) { if (store.isNew && !A.job) { store.isNew = false; scenes.use(scenes.active); } return renderTop(A); } if (i.same) return renderInspector(A); sync(); });
 
 function drawLabels() {
   const s = A.p.settings, V = A.view, top = V.mode === "top", L = [], N = [];
@@ -258,7 +261,7 @@ function walkPointer(e) { const V = A.view; if (V.mode !== "walk") return; if (e
 
 /* ---------- klávesy ---------- */
 function onKey(e) {
-  if ($("modalBack").classList.contains("open") || A.film) return; const k = e.key.toLowerCase(), field = /^(input|select|textarea)$/i.test(e.target.tagName) && !["checkbox", "radio", "button"].includes(e.target.type), mod = e.ctrlKey || e.metaKey;
+  if ($("modalBack").classList.contains("open") || A.film || isHome()) { if (e.key === "Escape" && isHome() && !store.isNew && !$("modalBack").classList.contains("open")) hideHome(); return; } const k = e.key.toLowerCase(), field = /^(input|select|textarea)$/i.test(e.target.tagName) && !["checkbox", "radio", "button"].includes(e.target.type), mod = e.ctrlKey || e.metaKey;
   if (mod && k === "z" && !field) { e.preventDefault(); return e.shiftKey ? redo() : undo(); } if (mod && k === "y" && !field) { e.preventDefault(); return redo(); } if (field) return;
   if (A.view.mode === "walk") { if (k === "escape") return setMode("3d"); if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k) && !mod) { keys.add(k); if (k !== "shift") e.preventDefault(); } return; }
   if (k === "escape") { if (A.tool) return setTool(null); if (A.sel.size) return select([]); return; } if (k === "backspace" && A.tool?.back) { e.preventDefault(); return A.tool.back(); } if (k === "enter" && A.tool?.done && e.target === A.view.el) return A.tool.done();
@@ -286,7 +289,8 @@ async function start() {
   pad.addEventListener("pointerdown", e => { pid = e.pointerId; pad.setPointerCapture(pid); padMove(e); }); pad.addEventListener("pointermove", e => { if (e.pointerId === pid) padMove(e); }); for (const k of ["pointerup", "pointercancel"]) pad.addEventListener(k, padEnd);
   V.frame(A.p.room.corners); sync(); if (innerWidth <= 900) document.body.classList.remove("panel-open"); document.fonts?.ready.then(() => drawLabels());
   if (store.loadError) say("Projekt sa nedal načítať", `${store.loadError} Pôvodné dáta som odložil a začínate s prázdnou sálou.`);
-  files.prune(store.files()).catch(() => { }); busy(null); document.body.classList.add("ready"); A.ready = true;
+  A.wizDone = s => wizDone(A, s); A.homeAction = (a, d) => homeAction(A, a, d); initDrop(A); if (store.isNew && !DEMO) await showHome(A);
+  files.prune(new Set([...store.files(), ...scenes.files()])).catch(() => { }); busy(null); document.body.classList.add("ready"); A.ready = true;
 }
 export { freshProject, seatedAt };
 start();

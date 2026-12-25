@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { mul, ident } from "./geom.js";
+import { surfels } from "./scanmath.js";
 
 export const LIMITS = { glb: 400e6, glbWarn: 120e6, splat: 500e6, splatWarn: 200e6, tris: 6e6, trisWarn: 2e6, splats: 8e6 };
 const mb = n => `${Math.round(n / 1e6)} MB`;
@@ -98,21 +99,24 @@ export class Scan3D {
     if (!blob.size) throw new Error("Súbor je prázdny. Skúste ho z telefónu preniesť znova.");
     if (blob.size > LIMITS.splat) throw new Error(`Splat má ${mb(blob.size)}, najviac sa dá načítať ${mb(LIMITS.splat)}. Použite formát SPZ, je približne 10× menší.`);
     const head = new Uint8Array(await blob.slice(0, 4096).arrayBuffer()), txt = new TextDecoder("latin1").decode(head), isPly = txt.startsWith("ply"), isGz = head[0] === 0x1f && head[1] === 0x8b, isNgsp = txt.startsWith("NGSP");
-    if (txt.startsWith("glTF")) throw new Error("Toto je GLB. Sem patrí splat vo formáte SPZ alebo PLY.");
-    if (!isPly && !isGz && !isNgsp) throw new Error("Súbor nie je splat vo formáte SPZ ani PLY.");
+    if (txt.startsWith("glTF")) throw new Error("Toto je GLB. Sem patrí splat vo formáte SPZ, PLY alebo SPLAT.");
+    const isRaw = !isPly && !isGz && !isNgsp && /\.splat$/i.test(name || "") && blob.size % 32 === 0;
+    if (!isPly && !isGz && !isNgsp && !isRaw) throw new Error("Súbor nie je splat vo formáte SPZ, PLY ani SPLAT.");
     if (isPly) { const n = +(txt.match(/element vertex (\d+)/) || [])[1] || 0; if (n > LIMITS.splats) throw new Error("Splat je príliš veľký pre prehliadač. Exportujte ho v nižšej kvalite."); if (!/property \w+ (scale_0|packed_position|f_dc_0)/.test(txt)) throw new Error("PLY obsahuje len obyčajné body, nie Gaussian splat. Zvoľte export splatu (SPZ alebo PLY)."); }
     const S = await import("@sparkjsdev/spark"); this.S = S;
     if (!this.spark) { this.spark = new S.SparkRenderer({ renderer: this.renderer, onDirty: () => this.invalidate(), enableLod: false }); this.spark.frustumCulled = false; }
-    let sm; try { sm = new S.SplatMesh({ fileBytes: new Uint8Array(await blob.arrayBuffer()), fileType: isPly ? "ply" : "spz", fileName: name, editable: true, raycastable: false }); await sm.initialized; }
+    let sm; try { sm = new S.SplatMesh({ fileBytes: new Uint8Array(await blob.arrayBuffer()), fileType: isPly ? "ply" : isRaw ? "splat" : "spz", fileName: name, editable: true, raycastable: false }); await sm.initialized; }
     catch (e) { console.warn(e); throw new Error("Splat je poškodený alebo ho aplikácia nevie prečítať. Exportujte ho znova (najlepšie SPZ)."); }
     const pts = []; const tot = sm.splats?.getNumSplats?.() || sm.packedSplats?.numSplats || 0; if (!tot) { sm.dispose(); throw new Error("Splat neobsahuje žiadne dáta."); }
     const skip = Math.max(1, Math.ceil(tot / 1.5e6)); sm.forEachSplat((i, c, s, q, o) => { if (i % skip === 0 && o > 0.25) pts.push(c.x, c.y, c.z); });
     this.setSplat(sm, new Float32Array(pts)); this.splatCount = tot; return { count: tot, warn: blob.size > LIMITS.splatWarn || tot > 3e6 ? "Splat je veľký. Na slabšom počítači môže byť pohyb trhaný." : "" };
   }
   setSplat(sm, pts) {
-    if (this.splat) { this.group.remove(this.splat); this.splat.dispose(); } this.splat = sm; this.splatPts = pts; if (!sm) return;
+    if (this.splat) { this.group.remove(this.splat); this.splat.dispose(); } this.splat = sm; this.splatPts = pts; this.surf = null; if (!sm) return;
     sm.matrixAutoUpdate = true; this.group.add(sm); if (!this.spark.parent) this.group.add(this.spark); this.lastCull = ""; this.syncSplat(); this.setTint(this.tint);
   }
+  /* náhradné plôšky zo splatu, keď k nemu nie je mesh */
+  get splatTris() { return this.surf ||= this.splatPts ? surfels(this.splatPts) : null; }
   setSplatMatrix(m = ident()) { if (!this.splat) return; const M = new THREE.Matrix4().fromArray(m); M.decompose(this.splat.position, this.splat.quaternion, this.splat.scale); this.splatM = m; this.invalidate(); }
   syncSplat() {
     if (!this.splat || !this.S) return; const { SplatEdit, SplatEditSdf, SplatEditSdfType } = this.S;

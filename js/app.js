@@ -548,6 +548,7 @@ const ICON = {
   more: ico('<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'),
   clip: ico('<path d="m20 11.5-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/>'),
   seat: ico('<circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="3.5" r="1.5"/><circle cx="12" cy="20.5" r="1.5"/><circle cx="3.5" cy="12" r="1.5"/><circle cx="20.5" cy="12" r="1.5"/>'),
+  cube: ico('<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'),
   scale: ico('<path d="M12 4v16M7 20h10M5 7h14"/><path d="m5 7-2.5 6a3 3 0 0 0 5 0z"/><path d="m19 7-2.5 6a3 3 0 0 0 5 0z"/>'),
   clock: ico('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'),
   note: ico('<path d="M6 3.5h9l3.5 3.5v13.5H6z"/><path d="M9 11h6M9 15h6"/>'),
@@ -567,7 +568,8 @@ function renderNav() {
   const bar = MOBILE_TABS.map(([k, l, i]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`).join("")
     + `<button type="button" data-act="more" aria-haspopup="dialog" ${inMore ? 'aria-current="page"' : ""}>${ICON.more}<span>Viac</span></button>`;
   if (renderNav.bar !== bar) { $("tabbar").innerHTML = bar; renderNav.bar = bar; }  // bez zbytočného prekreslenia (iPhone lištu inak na chvíľu skryje)
-  $("nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</a>`).join("");
+  // 3D sála je vlastná stránka, aby sa 3D knižnice načítali až po jej otvorení
+  $("nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</a>${k === "stoly" ? `<a href="sala.html">3D sála</a>` : ""}`).join("");
 }
 /* Mobil: v hlavičke obrazovky ostane len hlavné tlačidlo (primárne alebo prvé „+ …“), ostatné sú v menu „⋯“. */
 function compactHead() {
@@ -601,7 +603,7 @@ function moreMenu() {
   const link = ([k, l, i]) => `<a class="more-it" href="#${k}" data-act="closeModal" ${k === t ? 'aria-current="page"' : ""}>${ICON[i]}<span>${l}</span></a>`;
   const act = ([a, l, i]) => `<button class="more-it" type="button" data-act="${a}">${ICON[i]}<span>${l}</span></button>`;
   $("modal").innerHTML = `<h2 id="modalTitle">Viac</h2>
-    <div class="more">${[["ponuky", "Ponuky", "scale"], ["dodavatelia", "Dodávatelia", "phone"], ["stoly", "Zasadací poriadok", "seat"], ["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(link).join("")}</div>
+    <div class="more">${[["ponuky", "Ponuky", "scale"], ["dodavatelia", "Dodávatelia", "phone"], ["stoly", "Zasadací poriadok", "seat"], ["harmonogram", "Harmonogram", "clock"], ["poznamky", "Poznámky", "note"], ["tabulky", "Tabuľky", "table"]].map(it => link(it) + (it[0] === "stoly" ? `<a class="more-it" href="sala.html">${ICON.cube}<span>3D sála</span></a>` : "")).join("")}</div>
     <div class="more">${[["settings", "Nastavenia", "gear"], ["dataMenu", "Záloha dát", "save"], ["lock", "Zamknúť", "lock"]].map(act).join("")}</div>
     <div class="actions"><div class="r"><button class="btn" type="button" data-act="closeModal">Zavrieť</button></div></div>`;
   $("modal").classList.remove("wide");

@@ -57,6 +57,14 @@ function cleanItem(it) {
   if (it.k) o.k = N(it.k, 1, 1e-5, 1e5);
   return o;
 }
+/* sken, z ktorého sa berie podlaha, orez a prekážky: mesh, alebo samostatný splat (vtedy má vlastný orez) */
+export const scanBase = p => p.scan.mesh || (p.scan.splat?.crop ? p.scan.splat : null);
+/* zmení rozmery miestnosti okolo jej stredu; dvere a okná ostanú na rovnakom pomernom mieste */
+export function resizeRoom(p, w, d) {
+  const C = p.room.corners, xs = C.map(q => q[0]), zs = C.map(q => q[1]), old = C.map((q, j) => dist(q, C[(j + 1) % C.length]));
+  [[xs, w, 0], [zs, d, 1]].forEach(([L, v, i]) => { if (!(v > 0)) return; const a = Math.min(...L), b = Math.max(...L), m = (a + b) / 2, f = v / (b - a); C.forEach(q => { q[i] = m + (q[i] - m) * f; }); });
+  p.room.openings.forEach(o => { const L = dist(C[o.wall], C[(o.wall + 1) % C.length]); o.w = Math.min(o.w, L); o.at = clamp(o.at * L / (old[o.wall] || 1), o.w / 2, L - o.w / 2); });
+}
 function cleanScan(s, mesh) {
   if (!s || typeof s !== "object" || typeof s.file !== "string") return null;
   const o = { file: ID(s.file, "f"), name: STR(s.name, "sken", 200), size: N(s.size, 0, 0, 1e12), m: MAT(s.m) };
@@ -65,7 +73,8 @@ function cleanScan(s, mesh) {
     o.cut = s.cut == null ? null : N(s.cut, null, 0.3, 20);
     o.hide = ARR(s.hide).slice(0, 24).map(b => ({ id: ID(b.id, "h"), c: V3(b.c, [0, 0.5, 0]), s: V3(b.s, [1, 1, 1]), rot: N(b.rot, 0) }));
     o.floorRms = N(s.floorRms, 0, 0, 10);
-  } else { o.rms = s.rms == null ? null : N(s.rms, null, 0, 100); }
+  }
+  if (mesh !== true) { o.rms = s.rms == null ? null : N(s.rms, null, 0, 100); }
   return o;
 }
 export function cleanRoom(r) {
@@ -80,7 +89,8 @@ export function cleanProject(p) {
   if (!p || typeof p !== "object" || p.app !== "svadba-sala") throw new Error("Toto nie je projekt 3D sály.");
   if (N(p.v, 0) > VERSION) throw new Error("Projekt je z novšej verzie aplikácie. Obnovte stránku a skúste znova.");
   const f = freshProject(), o = { ...f, name: STR(p.name, f.name), updated: N(p.updated, 0, 0, 1e15), room: cleanRoom(p.room), view: ["room", "mesh", "splat"].includes(p.view) ? p.view : "room" };
-  o.scan = { mesh: cleanScan(OBJ(p.scan).mesh, true), splat: cleanScan(OBJ(p.scan).splat, false) };
+  const S = OBJ(p.scan); o.scan = { mesh: cleanScan(S.mesh, true), splat: null }; o.scan.splat = cleanScan(S.splat, !o.scan.mesh && S.splat?.crop ? "solo" : false);
+  if (o.view !== "room" && !o.scan[o.view]) o.view = "room";
   const seen = new Set(), refs = new Set(), uniq = it => { if (!it) return false; if (seen.has(it.id)) it.id = uid("i"); seen.add(it.id); if (it.ref) { if (refs.has(it.ref)) { it.seats ??= TYPES[it.type].seats; delete it.ref; } else refs.add(it.ref); } return true; };
   o.items = ARR(p.items).slice(0, 600).map(cleanItem).filter(it => it && !isDecor(it.type)).filter(uniq);
   const vs = ARR(p.variants).filter(v => v && typeof v === "object").slice(0, 12).map(v => ({
@@ -102,12 +112,14 @@ export function cleanProject(p) {
 
 /* ---------- úložisko so spätnými krokmi ---------- */
 export class Store {
-  constructor(key, storage) {
-    this.key = key; this.storage = storage; this.undoStack = []; this.redoStack = []; this.listeners = new Set(); this.timer = null; this.status = "ok"; this.gesture = null; this.loadError = "";
+  constructor(key, storage) { this.storage = storage; this.listeners = new Set(); this.timer = null; this.open(key); }
+  /* otvorí projekt pod daným kľúčom (iná scéna); rozpracované zmeny predošlého najprv uloží */
+  open(key) {
+    if (this.pending) this.flush(); this.key = key; this.undoStack = []; this.redoStack = []; this.status = "ok"; this.loadError = "";
     this.p = freshProject(); this.isNew = true;
     try {
-      const raw = storage?.getItem(key);
-      if (raw) { this.isNew = false; try { this.p = cleanProject(JSON.parse(raw)); } catch (e) { this.loadError = e.message; try { storage.setItem(key + "-poskodene", raw); } catch (_) { } } }
+      const raw = this.storage?.getItem(key);
+      if (raw) { this.isNew = false; try { this.p = cleanProject(JSON.parse(raw)); } catch (e) { this.loadError = e.message; try { this.storage.setItem(key + "-poskodene", raw); } catch (_) { } } }
     } catch (e) { this.status = "error"; }
     this.last = JSON.stringify(this.p);
   }

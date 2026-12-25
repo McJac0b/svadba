@@ -84,6 +84,8 @@ export function toPly(S) {
   S.forEach((s, i) => d.set([...s.p, ...s.c.map(c => (c - 0.5) / 0.282095), 2.5, ...Array(3).fill(Math.log(s.s)), 1, 0, 0, 0], i * 14));
   return Buffer.concat([Buffer.from(`ply\nformat binary_little_endian 1.0\nelement vertex ${S.length}\n${f.map(x => `property float ${x}\n`).join("")}end_header\n`), Buffer.from(d.buffer)]);
 }
+/* formát .splat: poloha, veľkosť, farba s krytím, otočenie; 32 bajtov na bod */
+export function toSplat(S) { const b = Buffer.alloc(S.length * 32); S.forEach((s, i) => { const o = i * 32; for (let k = 0; k < 3; k++) { b.writeFloatLE(s.p[k], o + k * 4); b.writeFloatLE(s.s, o + 12 + k * 4); b[o + 24 + k] = Math.max(0, Math.min(255, Math.round(s.c[k] * 255))); b[o + 29 + k] = 128; } b[o + 27] = 235; b[o + 28] = 255; }); return b; }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const dir = new URL("../ukazka/", import.meta.url); mkdirSync(dir, { recursive: true });
   const T = buildScan(), g = toGlb(T), s = toSpz(splats(T)); writeFileSync(new URL("sken-ukazka.glb", dir), g); writeFileSync(new URL("sken-ukazka.spz", dir), s);

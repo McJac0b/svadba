@@ -17,6 +17,7 @@ export class Files {
     catch (e) { throw new Error(e?.name === "QuotaExceededError" ? "V prehliadači nie je dosť miesta na uloženie súboru. Uvoľnite miesto alebo použite menší sken." : "Súbor sa nepodarilo uložiť do prehliadača (možno súkromné okno)."); }
   }
   get(id) { return this.tx("readonly", s => s.get(id)); }
+  drop(ids) { return this.tx("readwrite", s => { ids.forEach(id => s.delete(id)); }).catch(() => { }); }
   /* zmaže súbory, ktoré už nikto nepoužíva; čerstvé (do hodiny) nechá, môžu patriť otvorenej karte */
   async prune(keep) {
     const all = await this.tx("readonly", s => s.getAllKeys()), old = [];
