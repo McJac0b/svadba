@@ -27,3 +27,8 @@
 15. **Steny medzi kamerou a sálou sa skrývajú samy**, dá sa to vypnúť.
 16. **Pohľady a prepínače sa cez „späť“ nevracajú**, vracajú sa len zmeny sály.
 17. **Overovanie skenu ide cez vymyslený chybný sken** (iná mierka, náklon, diery, zvlnená podlaha, zvyšky nábytku). Skutočný sken v repozitári nie je a nesmie byť.
+18. **Splat sa pred klikaním bodov zarovná automaticky na mesh** (asi na 15 cm), aby sa rovnaké body ľahko hľadali. Presné zarovnanie robia až body používateľa.
+19. **Nerovnosti podlahy skenu do 6 cm sa vyhladia len vizuálne.** Súbor ani merania sa nemenia.
+20. **Pri prechádzke a porovnaní variantov sa bočný panel skryje**, aby scéna mala celú plochu.
+21. **Na telefóne sa sála na šírku otočí** dlhšou stranou dohora, inak by bola príliš malá.
+22. **Spodná lišta na telefóne má priehľadnosť 0,999.** Obchádza chybu Chromia, ktorá pri nepriehľadnej lište odreže vrch plátna.

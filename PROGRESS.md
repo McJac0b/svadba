@@ -6,12 +6,12 @@ Zadanie: `SVADBA_3D.md`. Vetva: `claude/focused-heisenberg-uaxhzu`.
 |---|---|
 | 1. Základ (v0.1) | hotové, overené v prehliadači (`e2e.cjs zaklad`) |
 | 2. Sken | hotové, overené na vymyslenom skene (`e2e.cjs sken sala chybne splat`); skutočný sken čaká na vás |
-| 3. Rozloženie | napísané, neoverené |
-| 4. Výzdoba | napísané, neoverené |
-| 5. Hostia | napísané, neoverené |
-| 6. Výstupy | napísané, neoverené |
-| 7. Testy a výkon | rozpracované |
-| 8. Dokumentácia | rozpracované |
+| 3. Rozloženie | hotové, overené (`e2e.cjs rozlozenie`) |
+| 4. Výzdoba | hotové, overené (`e2e.cjs vyzdoba`) |
+| 5. Hostia | hotové, overené (`e2e.cjs hostia`) |
+| 6. Výstupy | hotové, overené (`e2e.cjs vystupy video`) |
+| 7. Testy a výkon | hotové: 13 testov logiky, 14 skupín v prehliadači (aj `planovac offline mobil vykon`), obrazovky prezreté; skutočná grafická karta a Safari neoverené |
+| 8. Dokumentácia | hotové: README, `SKENOVANIE.md`, `REPORT.md`, `PRODUCT_NOTES.md` |
 
 ## Blokované
 

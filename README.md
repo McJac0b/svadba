@@ -17,6 +17,15 @@ Statická webová aplikácia (HTML + CSS + JavaScript, bez knižníc a bez build
 | **Poznámky** | kartičky s automatickým ukladaním |
 | **Tabuľky** | vlastné tabuľky so stĺpcami typu text / číslo / zaškrtávacie / dátum, súčty, export; pripravené: Porovnanie ponúk, Kto čo platí, Kontakty, Svadobné dary |
 
+### 3D sála
+
+V záložke **Stoly** otvorí tlačidlo **3D sála** samostatnú stránku `sala.html`: rozloženie stolov v metroch v skenovanej alebo nakreslenej miestnosti, výzdoba, osvetlenie, mená hostí pri stoličkách, prechádzka, obrázky, video, PDF pôdorys a zoznam pre dekoratérku.
+
+- Stoly a hostí číta z plánovača, sama ich nemení. Rozloženie a skeny ostávajú len v prehliadači; na iné zariadenie sa prenesú cez **Výstupy → Stiahnuť projekt**.
+- Vyskúšať bez dát: `sala.html?ukazka`. Ako sálu naskenovať: [`SKENOVANIE.md`](SKENOVANIE.md).
+- Po zmene v `sala/` alebo `css/style.css` spustite `node tools/sala-verzia.mjs`, aby prehliadače načítali nové súbory.
+- Testy: `node --test sala/tests/logika.test.mjs` a `node sala/tests/e2e.cjs` (potrebuje Playwright).
+
 ### Na mobile
 
 - Spodná lišta (Prehľad, Úlohy, Rozpočet, Hostia, Viac) a kompaktná hlavička; v hlavičkách obrazoviek ostane hlavné tlačidlo, ostatné sú v menu **⋯**.
@@ -116,6 +125,8 @@ sw.js             – offline režim
 css/style.css     – vzhľad (farby sú premenné v :root na začiatku súboru)
 js/data.js        – štartovacie dáta: sekcie a úlohy checklistu, kategórie rozpočtu, program, tabuľky
 js/app.js         – celá logika aplikácie
+sala.html, sala/  – 3D sála: js/ (moduly), vendor/ (three.js, Spark), tests/
+tools/sala-verzia.mjs – čísla verzií súborov 3D sály
 ```
 
 Úpravy štartovacieho checklistu robte v `js/data.js`. Prejavia sa po kliknutí na **Záloha dát → Obnoviť pôvodné dáta** (to zmaže vaše zmeny, takže najprv si stiahnite zálohu) alebo v novom prehliadači.
