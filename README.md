@@ -30,6 +30,8 @@ Záložka **3D sála** (na mobile v menu **Viac**) otvorí stránku `sala.html`.
 - Po pridaní alebo zmene modelu v `sala/js/models*.js` spustite najprv `node tools/sala-ikony.cjs`, ktoré prekreslí náhľady v ponuke.
 - Testy: `node --test sala/tests/logika.test.mjs` a `node sala/tests/e2e.cjs` (potrebuje Playwright).
 
+**Priestor z fotky:** nahrajte jednu alebo viac fotiek sály, posuňte 4 body do rohov steny a zadajte rozmery. Vznikne miestnosť s fotkou na stenách. Na stránke v Claude vie rohy, rozmery, okná, dvere a nábytok odhadnúť Claude, sála sa tam dá upravovať slovami a vlastný predmet vznikne z opisu alebo fotky.
+
 ### Na mobile
 
 - Spodná lišta (Prehľad, Úlohy, Rozpočet, Hostia, Viac) a kompaktná hlavička; v hlavičkách obrazoviek ostane hlavné tlačidlo, ostatné sú v menu **⋯**.
@@ -131,6 +133,7 @@ js/data.js        – štartovacie dáta: sekcie a úlohy checklistu, kategórie
 js/app.js         – celá logika aplikácie
 sala.html, sala/  – 3D sála: js/ (moduly), vendor/ (three.js, Spark), tests/
 tools/sala-verzia.mjs – čísla verzií súborov 3D sály
+tools/claude-stranka.mjs – pripraví 3D sálu ako samostatnú stránku do Claude
 tools/sala-ikony.cjs – náhľady predmetov v ponuke (sala/ikony.webp)
 ```
 

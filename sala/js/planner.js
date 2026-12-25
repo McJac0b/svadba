@@ -48,3 +48,10 @@ export function demoState() {
   }
   return { version: 2, settings: {}, guests, seatTables };
 }
+
+/* Len pre stránku v Claude, kde plánovač nie je: zo súboru zálohy si uloží mená, účasť a stoly. Kontakty, ceny a ostatné zahodí. */
+export function loadBackup(text) {
+  let s; try { s = JSON.parse(text); } catch (e) { throw new Error("Súbor nie je záloha plánovača."); } if (parsePlanner(s).ok !== true) throw new Error(parsePlanner(s).reason);
+  const o = { version: 2, guests: s.guests.filter(g => g && Array.isArray(g.people)).map(g => ({ id: g.id, name: g.name, rsvp: g.rsvp, evening: g.evening, people: g.people.map(p => ({ id: p.id, name: p.name, kid: p.kid, rsvp: p.rsvp, seat: p.seat })) })), seatTables: s.seatTables.map(t => ({ id: t.id, name: t.name, seats: t.seats })) };
+  localStorage.setItem(PLANNER_KEY, JSON.stringify(o)); localStorage.setItem(UNLOCK_KEY, "1"); return parsePlanner(o).people.length;
+}

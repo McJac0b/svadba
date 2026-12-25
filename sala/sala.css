@@ -247,3 +247,30 @@ body[data-mode=walk]:not(.panel-open) .s-walk p{left:calc(50% + 44px)}
 /* keď už scény sú, nahrávanie ustúpi zoznamu */
 .h-in:has(.h-list li) .h-drop{padding:18px 20px}.h-in:has(.h-list li) .h-drop .ic{width:28px;height:28px;margin-bottom:0}.h-in:has(.h-list li) header{margin-bottom:14px}.h-in:has(.h-list li) section{margin-top:22px}
 @media (max-width:900px){.s-cards{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}}
+
+/* priestor z fotky */
+.ai-only{display:none!important}.ai .ai-only{display:inline-flex!important}.ai span.ai-only{display:inline!important}.ai .s-card.ai-only{display:grid!important}
+.h-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.s-foto{position:absolute;inset:0;z-index:16;overflow:auto;background:var(--bg,#fbf2f5);overscroll-behavior:contain}
+.foto .s-top [data-act]{visibility:hidden}
+.f-in{max-width:1180px;margin:0 auto;padding:20px 20px calc(28px + env(safe-area-inset-bottom))}
+.f-in>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.f-in h1{font-size:clamp(26px,4vw,34px);line-height:1.1;margin:0}
+.f-grid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:24px;align-items:start}
+.f-pic{position:relative;background:#ece3e6;border-radius:12px;overflow:hidden}.f-pic canvas{display:block;width:100%}
+.f-h{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border:0;padding:0;background:none;cursor:grab;touch-action:none}
+.f-h::before{content:"";position:absolute;inset:11px;border-radius:50%;border:3px solid #fff;background:rgba(181,71,111,.55);box-shadow:0 1px 5px rgba(0,0,0,.5)}
+.f-h:active{cursor:grabbing}.f-h:focus-visible{outline:none}.f-h:focus-visible::before{box-shadow:0 0 0 4px #2f7fc0}
+.f-wait{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:8px;background:rgba(255,253,253,.86);text-align:center}
+.f-wait i{width:34px;height:34px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--accent);animation:fspin 1s linear infinite}@keyframes fspin{to{transform:rotate(1turn)}}
+.f-thumbs{display:flex;gap:8px;margin:10px 0;overflow-x:auto}.f-thumbs button{flex:none;height:60px;border:2px solid transparent;border-radius:9px;padding:0;background:none;cursor:pointer;overflow:hidden}.f-thumbs button.on{border-color:var(--accent)}.f-thumbs canvas{display:block;height:56px;width:80px}
+.f-thumbs .f-plus{display:flex;align-items:center;gap:6px;padding:0 14px;border:2px dashed var(--line);color:var(--ink);font:inherit;font-size:14px}
+.f-help{margin:4px 0 10px;font-size:14.5px}
+.f-top{display:flex;align-items:center;gap:14px;margin-bottom:14px}.f-top .btn{min-height:46px;flex:none;justify-content:center}.f-top p{margin:0}
+.f-form{display:grid;gap:12px}.f-form p{margin:0}.f-form .btn.primary{width:100%;min-height:46px;justify-content:center}.f-form .s-note{margin:0}
+.f-dims{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.f-form fieldset{border:0;padding:0;margin:0;display:grid;gap:4px}.f-form legend{font-weight:700;margin-bottom:4px}.f-bad{color:#a02c3f!important}
+#modal textarea.input{width:100%;resize:vertical;min-height:96px;font:inherit;font-size:16px}
+html[data-host=claude] .s-top>a.btn{display:none}
+@media (max-width:900px){.f-grid{grid-template-columns:minmax(0,1fr);gap:14px}.f-in{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}.f-form .f-go{position:sticky;bottom:10px;z-index:3}.s-top .ai-only span{display:none}.f-form .input,.f-left .input{font-size:16px}}
+@media (max-width:560px){.h-two{grid-template-columns:minmax(0,1fr);gap:10px}.h-drop{padding:18px 12px}.h-drop b{font-size:19px}.f-top{display:block}.f-top .btn{width:100%}.f-top p{margin-top:8px}}
+@media (prefers-reduced-motion:reduce){.f-wait i{animation-duration:3s}}

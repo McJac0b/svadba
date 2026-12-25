@@ -1,12 +1,13 @@
 /* Panely rozhrania: šablóny a akcie tlačidiel. */
 import { TYPES, isTable, isDecor, maxSeats, CLOTHS, CENTERS, COVERS, PALETTES, COLOR_ROLES, LIGHTS, DEFAULT_DECOR, GROUPS, SETS, STYLES, CHAIRS, FOLDS, THUMBS } from "./catalog.js";
 import { seatsOf, uid, newVariant, packProject, unpackProject, decorFor, freshProject, scanBase, resizeRoom, FLOORS, WALLS } from "./project.js";
-import { seatedAt, unseated } from "./planner.js";
+import { seatedAt, unseated, loadBackup } from "./planner.js";
 import { moveSeat } from "./seating.js";
 import { polyBounds, polyArea, dist, clamp } from "./geom.js";
 import { autoLayout, roundSize } from "./autolayout.js";
 import { itemList, totals } from "./lists.js";
-import { esc, num, fmt, metre, plural, icon, ask, say, toast, busy, pickFile, download, stamp, $ } from "./dom.js";
+import { esc, num, fmt, metre, plural, icon, ask, say, toast, busy, pickFile, download, stamp, $, inClaude } from "./dom.js";
+import { photoAction } from "./foto.js";
 import { openMesh, editMesh, openSplat, wizAct, hideTool, bounds } from "./scanflow.js";
 import { saveImage, makeVideo, savePdf, saveCsv, videoType } from "./outputs.js";
 import { checkGlb, loadGlb } from "./scan3d.js";
@@ -40,12 +41,12 @@ export function renderPanel(A) {
 const thumb = k => `<i class="s-th" style="--x:${THUMBS.indexOf(k) % 10};--y:${Math.floor(THUMBS.indexOf(k) / 10)}"></i>`;
 const card = type => { const t = TYPES[type]; return `<button type="button" class="s-card" data-act="add" data-v="${type}">${thumb(type)}<b>${t.label}</b><small>${t.round ? `Ø ${n1(t.w)} m` : t.hang && t.d < 1 || t.d < 0.15 ? `${n1(t.w)} m` : `${n1(t.w)} × ${n1(t.d)} m`}</small></button>`; };
 const setCard = s => `<button type="button" class="s-card" data-act="addSet" data-v="${s.k}">${thumb(`set-${s.k}`)}<b>${s.name}</b></button>`;
-const OWN = `<button type="button" class="s-card" data-act="addPic">${icon("deco")}<b>Vlastný obrázok</b><small>logo, plagát, zoznam</small></button><button type="button" class="s-card" data-act="addModel">${icon("gear")}<b>Vlastný model</b><small>súbor GLB</small></button>`;
+const OWN = `<button type="button" class="s-card" data-act="addPic">${icon("deco")}<b>Vlastný obrázok</b><small>logo, plagát, zoznam</small></button><button type="button" class="s-card" data-act="addModel">${icon("gear")}<b>Vlastný model</b><small>súbor GLB</small></button><button type="button" class="s-card ai-only" data-act="aiObject">${icon("wand")}<b>Predmet cez Claude</b><small>z opisu alebo fotky</small></button>`;
 const bare = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 /* hľadanie v celej ponuke; bez textu vráti obsah panela */
 const finder = (A, body) => { const q = bare((A.q || "").trim()), all = Object.keys(GROUPS).flatMap(g => GROUPS[g].map(([n, L]) => [n, L])), hit = q ? [...Object.keys(TYPES).filter(k => TYPES[k].table), ...all.flatMap(([, L]) => L), "stage", "pillar", "pillarR", "wall"].filter(k => bare(TYPES[k].label).includes(q) || all.some(([n, L]) => L.includes(k) && bare(n).includes(q))) : [], S = q ? SETS.filter(s => bare(s.name).includes(q)) : []; return `<input class="input s-q" id="q" data-set="q" type="search" value="${esc(A.q || "")}" placeholder="Hľadať stôl, kvety, svetlo…" aria-label="Hľadať v ponuke" autocomplete="off">${q ? hit.length || S.length ? `<div class="s-cards">${S.map(setCard).join("")}${hit.map(card).join("")}</div>` : `<p class="muted small">Nič také v ponuke nemám. Vlastný predmet pridáte ako obrázok alebo model GLB.</p><div class="s-cards">${OWN}</div>` : body()}`; };
 const groups = g => { const L = GROUPS[g], rest = Object.keys(TYPES).filter(k => TYPES[k].group === g && k !== "picture" && k !== "model" && !L.some(([, a]) => a.includes(k))); return [...L, ...(rest.length ? [["Ostatné", rest]] : [])].map(([n, a]) => sect(n, `<div class="s-cards">${a.map(card).join("")}</div>`)).join(""); };
-const lockedNote = A => `<div class="s-note">${esc(A.planner.reason)}<br><a class="btn sm" href="index.html#stoly">Otvoriť plánovač</a></div>`;
+const lockedNote = A => inClaude() ? `<div class="s-note">Mená hostí a stoly prenesiete súborom zálohy z vášho plánovača (Záloha dát). Uložia sa len v tomto prehliadači, bez kontaktov a cien.<br><button type="button" class="btn sm" data-act="plannerFile">Nahrať zálohu plánovača</button></div>` : `<div class="s-note">${esc(A.planner.reason)}<br><a class="btn sm" href="index.html#stoly">Otvoriť plánovač</a></div>`;
 
 function vTables(A) {
   const P = A.planner, on = id => A.p.items.find(i => i.ref === id), miss = P.tables.filter(t => !on(t.id)), T = totals(A.p, P);
@@ -93,6 +94,7 @@ function vRoom(A) {
       <div class="s-line"><button type="button" class="btn sm" data-act="hideAdd">Skryť nábytok zo skenu</button>${solo ? "" : `<button type="button" class="btn sm" data-act="splatNew">${sc.splat ? "Vymeniť splat" : "Pridať splat (SPZ, PLY)"}</button>`}${sc.splat && !solo ? `<button type="button" class="btn sm ghost danger" data-act="splatDel">Odstrániť splat</button>` : ""}</div>
       ${m.hide.length ? `<ul class="s-list">${m.hide.map((h, i) => `<li class="${h.id === A.box ? "on" : ""}"><button type="button" class="s-row" data-act="hidePick" data-id="${h.id}"><span class="t">Skrytá časť ${i + 1}</span><span class="muted small">${h.s.map(v => n1(v, 1)).join(" × ")} m</span></button><button type="button" class="btn sm icon ghost" data-act="hideDel" data-id="${h.id}" aria-label="Znova ukázať časť ${i + 1}">${icon("x")}</button></li>`).join("")}</ul>${A.box && m.hide.some(h => h.id === A.box) ? `<div class="s-grid2">${numIn("hide.h", n1(m.hide.find(h => h.id === A.box).c[1] + m.hide.find(h => h.id === A.box).s[1] / 2), "Výška boxu")}${numIn("hide.rot", n1(m.hide.find(h => h.id === A.box).rot * 180 / Math.PI, 0), "Otočenie", "°")}</div>` : ""}` : ""}
       ${chk("s.scanObstacles", st.scanObstacles, "Strážiť prekážky zo skenu")}` : `<p class="muted small">Sálu naskenujte v appke Scaniverse a nahrajte súbor GLB alebo splat (SPZ, PLY). Zostane len v tomto prehliadači.</p><div class="s-line"><button type="button" class="btn primary" data-act="scanNew">Nahrať sken</button><button type="button" class="btn" data-act="scanDemo">Ukážkový sken</button></div>`)}
+    ${sect("Fotka sály", `${R.photo?.length ? `${chk("room.photoOn", R.photoOn !== false, "Ukázať fotku na plochách")}<p class="muted small">Vlastné farby stien a podlahy uvidíte, keď fotku vypnete.</p>` : `<p class="muted small">Z jednej alebo viacerých fotiek vznikne miestnosť s rovnakými stenami.</p>`}<div class="s-line"><button type="button" class="btn sm" data-act="photoHere">${R.photo?.length ? "Iná fotka" : "Priestor z fotky"}</button></div>`)}
     ${sect("Rozmery miestnosti", `<div class="s-grid2">${isRect ? `${numIn("room.w", n1(b.x1 - b.x0), "Šírka")}${numIn("room.d", n1(b.z1 - b.z0), "Dĺžka")}` : `<p class="small muted">Vlastný tvar, ${R.corners.length} rohov<br>${fmt(Math.abs(polyArea(R.corners)), 0)} m²</p>`}${numIn("room.h", n1(R.height), "Výška")}</div><p class="muted small">Modré body v sále sú rohy, dajú sa ťahať. Malý bod na stene pridá nový roh.</p><div class="s-line"><button type="button" class="btn sm" data-act="trace">Obkresliť steny</button><button type="button" class="btn sm" data-act="cornerDel" ${R.corners.length > 3 ? "" : "disabled"}>Zjednodušiť na obdĺžnik</button></div>`)}
     ${sect("Dvere a okná", `<div class="s-line"><button type="button" class="btn sm" data-act="opening" data-v="door">+ Dvere</button><button type="button" class="btn sm" data-act="opening" data-v="window">+ Okno</button></div>${R.openings.length ? `<ul class="s-list">${R.openings.map((o, i) => { const k = R.openings.slice(0, i + 1).filter(q => q.kind === o.kind).length; return `<li class="s-open"><span class="t">${o.kind === "door" ? "Dvere" : "Okno"} ${k}</span>${["w", "h", ...(o.kind === "window" ? ["y"] : [])].map(f => `<label title="${{ w: "šírka", h: "výška", y: "od podlahy" }[f]}"><small>${{ w: "šírka", h: "výška", y: "od zeme" }[f]}</small><input class="input" data-set="open.${f}" data-id="${o.id}" value="${n1(o[f])}" inputmode="decimal"></label>`).join("")}<button type="button" class="btn sm icon ghost" data-act="openDel" data-id="${o.id}" aria-label="Zmazať">${icon("x")}</button></li>`; }).join("")}</ul>` : ""}`)}
     ${sect("Pevné časti sály", `<div class="s-cards">${["stage", "pillar", "pillarR", "wall", "bar"].map(card).join("")}</div>${S.length ? itemRows(A, S) : ""}`)}
@@ -162,13 +164,15 @@ export function renderInspector(A) {
 }
 
 /* ---------- akcie ---------- */
-const HOME = new Set(["home", "homeClose", "upload", "uploadDemo", "openProject", "noScan", "sceneOpen", "sceneRename", "sceneCopy", "sceneDel"]);
+const HOME = new Set(["home", "homeClose", "upload", "uploadDemo", "openProject", "noScan", "sceneOpen", "sceneRename", "sceneCopy", "sceneDel", "scanHelp", "demoScene"]);
+const PHOTO = /^(foto[A-Z]|photo(New|Here)$|ai(Edit|Object)$)/;
 const tables = A => [...A.sel].map(i => A.store.item(i)).filter(i => i && isTable(i));
 const copy = o => JSON.parse(JSON.stringify(o));
 export async function panelAction(A, act, d, el) {
-  if (/^(wiz|splat(?!New|Del))/.test(act)) return wizAct(A, act, d); if (HOME.has(act)) return A.homeAction(act, d); if (A.wiz && !["mode"].includes(act)) return; const c = A.commit;
+  if (/^(wiz|splat(?!New|Del))/.test(act)) return wizAct(A, act, d); if (PHOTO.test(act)) return photoAction(A, act, d); if (A.foto) return; if (HOME.has(act)) return A.homeAction(act, d); if (A.wiz && !["mode"].includes(act)) return; const c = A.commit;
   switch (act) {
     case "dt": A.dt = d.v; A.q = ""; renderPanel(A); $("panel").scrollTop = 0; return;
+    case "plannerFile": { const f = await pickFile(".json,application/json"); if (!f) return; try { const n = loadBackup(await f.text()); A.reloadPlanner(); toast(`Načítané: ${n} ${plural(n, "hosť", "hostia", "hostí")}.`); } catch (e) { say("Záloha sa nedala načítať", e.message); } return; }
     case "moreTables": $("addMenu").hidden = true; return A.setTab("stoly");
     case "addSet": $("addMenu").hidden = true; A.addSet(d.v); if (innerWidth <= 900) document.body.classList.remove("panel-open"); return;
     case "style": { const s = STYLES[d.v]; c(`Štýl: ${s.name}`, () => { A.v.palette = { ...PALETTES[s.pal], chair: s.chairCol }; A.v.light = s.light; A.v.base = { ...DEFAULT_DECOR, ...s.base }; A.v.tables = {}; }); return toast(`Štýl ${s.name} použitý.`); }
@@ -226,7 +230,7 @@ export function panelChange(A, key, el, d) {
   if (g === "decor" || g === "tcol") { const T = tables(A), up = o => { if (g === "tcol") { o.colors = { ...o.colors, [k]: el.value }; return; } if (el.type === "checkbox") o[k] = el.checked; else if (k === "glasses") o[k] = +el.value; else if (k === "candles") o[k] = Math.round(clamp(num(el.value) || 0, 0, 12)); else o[k] = el.value; }; return c("Výzdoba stola", () => { if (T.length) T.forEach(t => { const o = copy(decorFor(A.v, t.id)); up(o); A.v.tables[t.id] = o; }); else up(A.v.base); }); }
   if (g === "s") { if (el.type === "checkbox") return A.quiet(p => { p.settings[k] = el.checked; }); const v = val(...({ aisle: [30, 400], door: [20, 500], grid: [1, 200] })[k]); if (v != null) A.quiet(p => { p.settings[k] = v / 100; }); return; }
   if (g === "room") {
-    if (k === "floor") return c("Podlaha", p => { p.room.floor = el.value; }); if (["wall", "floorTint", "ceil", "wallStyle"].includes(k)) return c("Vzhľad sály", p => { p.room[k] = el.value; }); if (k === "beams" || k === "open") return c("Vzhľad sály", p => { p.room[k] = el.checked; }); if (k === "h") { const v = val(1.8, 20); if (v != null) c("Výška sály", p => { p.room.height = v; }); return; } const v = val(2, 200); if (v == null) return;
+    if (k === "floor") return c("Podlaha", p => { p.room.floor = el.value; }); if (["wall", "floorTint", "ceil", "wallStyle"].includes(k)) return c("Vzhľad sály", p => { p.room[k] = el.value; }); if (k === "beams" || k === "open" || k === "photoOn") return c("Vzhľad sály", p => { p.room[k] = el.checked; }); if (k === "h") { const v = val(1.8, 20); if (v != null) c("Výška sály", p => { p.room.height = v; }); return; } const v = val(2, 200); if (v == null) return;
     return c("Rozmer sály", p => resizeRoom(p, k === "w" ? v : 0, k === "d" ? v : 0));
   }
   if (g === "open") { const v = val(...({ w: [0.3, 20], h: [0.2, 10], y: [0, 10] })[k]); if (v != null) c("Dvere a okná", p => { p.room.openings.find(o => o.id === d.id)[k] = v; }); return; }

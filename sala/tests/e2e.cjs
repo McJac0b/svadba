@@ -13,10 +13,11 @@ let ok = 0, bad = 0, browser, BASE, cur = "";
 const is = (c, name, extra = "") => { if (c) ok++; else { bad++; console.log(`  ✗ [${cur}] ${name} ${typeof extra === "string" ? extra : JSON.stringify(extra)}`); } return c; };
 const near = (a, b, t, name) => is(Math.abs(a - b) <= t, name, `je ${a}, čakal som ${b} ± ${t}`);
 
-async function open({ url = "sala.html?ukazka", vp = { width: 1440, height: 860 }, state, unlock = true, ctx = {}, ready = true, fail = [], home = false } = {}) {
+async function open({ url = "sala.html?ukazka", vp = { width: 1440, height: 860 }, state, unlock = true, ctx = {}, ready = true, fail = [], home = false, init } = {}) {
   const c = await browser.newContext({ viewport: vp, acceptDownloads: true, ...ctx }), out = { foreign: [], own: [], errors: [] };
   await c.route(u => !u.href.startsWith(BASE), r => { out.foreign.push(r.request().url()); return r.abort(); });
   await c.addInitScript(([s, u]) => { if (s && !localStorage.getItem("svadba-planovac-v1")) localStorage.setItem("svadba-planovac-v1", s); if (u && !localStorage.getItem("svadba-odomknute")) localStorage.setItem("svadba-odomknute", u); }, [state ? JSON.stringify(state) : null, unlock && state ? JSON.stringify({ cfg: "https://priklad.invalid", nameA: "Eva", nameB: "Adam" }) : null]);
+  if (init) await init(c);
   const p = await c.newPage(); p.setDefaultTimeout(8000);
   c.on("request", r => { if (r.url().startsWith(BASE)) out.own.push(r.url().slice(BASE.length)); });
   p.on("pageerror", e => out.errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_FAILED|ERR_INTERNET/.test(m.text()) && !fail.some(f => f.test(m.text()))) out.errors.push(m.text().slice(0, 300)); });
@@ -64,7 +65,7 @@ G.zaklad = async () => {
   const l = await open({ url: "sala.html", state, unlock: false }); is(await l.S(() => !SALA.planner.ok && !SALA.planner.people.length && !document.body.textContent.includes("Barbora")), "zamknutý plánovač neukáže hostí"); await l.shot("03-zamknute"); await l.done();
 };
 
-require("./e2e-dalsie.cjs")(G, lib); require("./e2e-stare.cjs")(G, lib); require("./e2e-sceny.cjs")(G, lib); require("./e2e-ponuka.cjs")(G, lib);
+require("./e2e-dalsie.cjs")(G, lib); require("./e2e-stare.cjs")(G, lib); require("./e2e-sceny.cjs")(G, lib); require("./e2e-ponuka.cjs")(G, lib); require("./e2e-foto.cjs")(G, lib);
 (async () => {
   await new Promise(r => server.listen(0, "127.0.0.1", r)); BASE = `http://127.0.0.1:${server.address().port}/`;
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });

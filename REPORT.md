@@ -60,6 +60,8 @@ Overené automaticky v Chromiu na vymyslených dátach:
 - **Záves pri prednej stene** môže zakryť výhľad; otočte pohľad alebo použite pohľad zhora.
 - **Kontrola uličiek a dverí je pomôcka**, neposudzuje požiarne ani iné predpisy.
 
+- **Priestor z fotky:** rozpoznanie cez Claude je overené len s vymyslenými odpoveďami a fotkami vykreslenými z 3D. Ako presne odhadne skutočnú sálu, treba vyskúšať. Miestnosť je vždy obdĺžnik.
+
 ## Čo vyskúšať na skutočnom skene
 
 1. Naskenujte sálu podľa `SKENOVANIE.md` a zapíšte kontrolné rozmery.

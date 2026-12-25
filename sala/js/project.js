@@ -9,7 +9,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 export const FLOORS = [["wood", "Dubové parkety"], ["dark", "Tmavé drevo"], ["herring", "Rybia kosť"], ["tile", "Dlažba"], ["marble", "Mramor"], ["checker", "Šachovnica"], ["stone", "Kameň"], ["carpet", "Koberec"], ["concrete", "Betón"], ["grass", "Tráva"]];
 export const WALLS = [["plain", "Hladké"], ["panel", "S lištami"], ["brick", "Tehla"], ["stone", "Kameň"], ["boards", "Drevo"]];
 export const DEMO_ROOM = {
-  height: 3.8, corners: [[-10, -6.5], [10, -6.5], [10, 6.5], [-10, 6.5]], wall: "#f3ece4", floor: "wood", floorTint: "#ffffff", wallStyle: "plain", ceil: "#f8f5f0", beams: false, open: false,
+  height: 3.8, corners: [[-10, -6.5], [10, -6.5], [10, 6.5], [-10, 6.5]], wall: "#f3ece4", floor: "wood", floorTint: "#ffffff", wallStyle: "plain", ceil: "#f8f5f0", beams: false, open: false, photo: [], photoOn: true,
   openings: [
     { id: "o1", kind: "door", wall: 2, at: 10, w: 1.8, h: 2.2, y: 0 }, { id: "o2", kind: "door", wall: 3, at: 2.2, w: 0.9, h: 2.05, y: 0 },
     { id: "o3", kind: "window", wall: 0, at: 3, w: 1.8, h: 1.8, y: 0.9 }, { id: "o4", kind: "window", wall: 0, at: 6.5, w: 1.8, h: 1.8, y: 0.9 }, { id: "o5", kind: "window", wall: 0, at: 13.5, w: 1.8, h: 1.8, y: 0.9 }, { id: "o6", kind: "window", wall: 0, at: 17, w: 1.8, h: 1.8, y: 0.9 }
@@ -90,7 +90,8 @@ export function cleanRoom(r) {
   if (corners.length < 3 || Math.abs(polyArea(corners)) < 0.5) corners = clone(DEMO_ROOM.corners);
   const n = corners.length;
   return { height: N(r.height, 3.5, 1.8, 20), corners, wall: COL(r.wall, "#f3ece4"), floor: ONE(r.floor, FLOORS, "wood"), floorTint: COL(r.floorTint, "#ffffff"), wallStyle: ONE(r.wallStyle, WALLS, "plain"), ceil: COL(r.ceil, "#f8f5f0"), beams: !!r.beams, open: !!r.open,
-    openings: ARR(r.openings).filter(o => o && Number.isInteger(o.wall) && o.wall >= 0 && o.wall < n).slice(0, 80).map(o => ({ id: ID(o.id, "o"), kind: o.kind === "window" ? "window" : "door", wall: o.wall, at: N(o.at, 1, 0, 1000), w: N(o.w, 0.9, 0.3, 20), h: N(o.h, 2, 0.2, 10), y: N(o.y, 0, 0, 10) })) };
+    photo: ARR(r.photo).filter(f => f && Number.isInteger(f.s) && f.s >= 0 && f.s < 6 && typeof f.file === "string").slice(0, 6).map(f => ({ s: f.s, file: ID(f.file, "f") })), photoOn: r.photoOn !== false,
+    openings: ARR(r.openings).filter(o => o && Number.isInteger(o.wall) && o.wall >= 0 && o.wall < n).slice(0, 80).map(o => ({ id: ID(o.id, "o"), kind: o.kind === "window" ? "window" : "door", wall: o.wall, at: N(o.at, 1, 0, 1000), w: N(o.w, 0.9, 0.3, 20), h: N(o.h, 2, 0.2, 10), y: N(o.y, 0, 0, 10), ...(o.ph ? { ph: true } : {}) })) };
 }
 /* Vráti opravený projekt, alebo vyhodí zrozumiteľnú chybu. */
 export function cleanProject(p) {

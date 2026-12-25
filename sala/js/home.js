@@ -2,6 +2,9 @@
 import { $, esc, ask, say, toast, busy, pickFile, plural, icon } from "./dom.js";
 import { freshProject, resizeRoom } from "./project.js";
 import { openMesh, openSplat } from "./scanflow.js";
+import { photoWizard } from "./foto.js";
+import { autoLayout } from "./autolayout.js";
+import { STYLES, PALETTES, DEFAULT_DECOR } from "./catalog.js";
 import { addPicture, addModel, storeProject } from "./panels.js";
 
 export const isHome = () => document.body.classList.contains("home");
@@ -22,10 +25,11 @@ async function thumb(A, id) { if (!urls.has(id)) { const f = await A.files.get("
 
 export async function renderHome(A) {
   const L = A.scenes.list(), T = await Promise.all(L.map(s => thumb(A, s.id)));
-  $("home").innerHTML = `<div class="h-in"><header><h1>${L.length ? "Vaše sály v 3D" : "Vaša sála v 3D"}</h1><p>Nahrajte sken sály z telefónu a rozmiestnite v ňom stoly, kvety a všetko ostatné.</p></header>
-    <button type="button" class="h-drop" data-act="upload">${icon("up")}<b>Nahrať scénu</b><span>alebo sem súbor pretiahnite</span><small>GLB, SPZ, PLY alebo SPLAT zo Scaniverse, Polycamu a podobných aplikácií</small></button>
-    <div class="h-alt"><button type="button" class="btn" data-act="noScan">Začať bez skenu</button><button type="button" class="btn" data-act="uploadDemo">Skúsiť ukážkový sken</button><button type="button" class="btn" data-act="openProject">Otvoriť projekt</button></div>
-    <p class="h-note">Súbory ostávajú len v tomto prehliadači, nikam sa neodosielajú. <a href="https://github.com/McJac0b/svadba/blob/main/SKENOVANIE.md" target="_blank" rel="noopener">Ako naskenovať sálu</a></p>
+  $("home").innerHTML = `<div class="h-in"><header><h1>${L.length ? "Vaše sály v 3D" : "Vaša sála v 3D"}</h1><p>Nahrajte sken alebo fotku sály a rozmiestnite v nej stoly, kvety a všetko ostatné.</p></header>
+    <div class="h-two"><button type="button" class="h-drop" data-act="upload">${icon("up")}<b>Nahrať scénu</b><span>alebo sem súbor pretiahnite</span><small>GLB, SPZ, PLY alebo SPLAT zo Scaniverse, Polycamu a podobných aplikácií</small></button>
+    <button type="button" class="h-drop" data-act="photoNew">${icon("foto")}<b>Priestor z fotky</b><span>stačí jedna, viac uhlov je lepších</span><small>JPG alebo PNG, na ktorej vidno stenu, podlahu a strop</small></button></div>
+    <div class="h-alt"><button type="button" class="btn" data-act="noScan">Začať bez skenu</button><button type="button" class="btn" data-act="uploadDemo">Skúsiť ukážkový sken</button><button type="button" class="btn" data-act="demoScene">Pozrieť hotovú ukážku</button><button type="button" class="btn" data-act="openProject">Otvoriť projekt</button></div>
+    <p class="h-note">Skeny a scény ostávajú len v tomto prehliadači.<span class="ai-only"> Fotky sa odošlú Claude, len keď kliknete na rozpoznanie.</span> <button type="button" class="s-link" data-act="scanHelp">Ako naskenovať alebo odfotiť sálu</button></p>
     ${L.length ? `<section><h2>Moje scény</h2><ul class="h-list">${L.map((s, i) => `<li class="${s.id === A.scenes.active ? "on" : ""}"><button type="button" class="h-open" data-act="sceneOpen" data-id="${s.id}" ${s.bad ? "disabled" : ""}><span class="h-img">${T[i] ? `<img src="${T[i]}" alt="">` : icon("room")}</span><b>${esc(s.name)}</b><small>${s.tables} ${plural(s.tables, "stôl", "stoly", "stolov")}${s.scan || s.splat ? " · so skenom" : ""}${s.updated ? ` · ${when(s.updated)}` : ""}</small></button><span class="h-acts"><button type="button" class="btn sm ghost" data-act="sceneRename" data-id="${s.id}" ${s.bad ? "disabled" : ""}>Premenovať</button><button type="button" class="btn sm icon ghost" data-act="sceneCopy" data-id="${s.id}" title="Vytvoriť kópiu" aria-label="Vytvoriť kópiu: ${esc(s.name)}" ${s.bad ? "disabled" : ""}>${icon("copy")}</button><button type="button" class="btn sm icon ghost danger" data-act="sceneDel" data-id="${s.id}" title="Zmazať" aria-label="Zmazať: ${esc(s.name)}">${icon("trash")}</button></span></li>`).join("")}</ul></section>` : ""}</div>`;
 }
 /* ---------- scény ---------- */
@@ -33,7 +37,7 @@ export function openScene(A, id) {
   A.store.open(A.scenes.use(id)); A.sel.clear(); A.compare = null; A.box = null; A.seatPick = null; A.setTool(null); A.view.layer.group.visible = true; A.view.what = ""; hideHome(); if (A.p.view === "room" || A.p.scan[A.p.view]) { } else A.p.view = "room"; A.sync(); A.view.frame(A.p.room.corners);
   if (A.store.loadError) say("Projekt sa nedal načítať", `${A.store.loadError} Pôvodné dáta som odložil a začínate s prázdnou sálou.`);
 }
-function newScene(A, p) { const id = A.scenes.create(p); openScene(A, id); return id; }
+export function newScene(A, p) { const id = A.scenes.create(p); openScene(A, id); return id; }
 async function dropScene(A, id) { A.scenes.remove(id); A.files.drop?.(["nahlad-" + id]); if (id !== A.scenes.active) return; const n = A.scenes.list().find(s => !s.bad); A.store.pending = false; clearTimeout(A.store.timer); A.store.open(A.scenes.use(n ? n.id : "1")); A.sel.clear(); A.view.what = ""; A.sync(); A.view.frame(A.p.room.corners); }
 const nameOf = f => (f.name || "Scéna").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 60) || "Scéna";
 
@@ -44,7 +48,7 @@ export async function addFiles(A, list) {
   const L = [...list], by = r => L.filter(f => r.test(ext(f))), glb = by(/^glb$/), spl = by(/^(spz|ply|splat)$/), pro = by(/^(sala|json)$/), img = by(/^(png|jpe?g|webp)$/), bad = L.filter(f => ![glb, spl, pro, img].some(q => q.includes(f))); if (!L.length || A.wiz) return A.wiz ? toast("Najprv dokončite import skenu.") : null;
   if (bad.length) await say("Tento súbor neviem otvoriť", `${bad[0].name}: ${HINT[ext(bad[0])] || "Sken má byť vo formáte GLB, SPZ, PLY alebo SPLAT."}`);
   const home = isHome(); let into = "new";
-  if (!home && img.length) for (const f of img) await addPicture(A, f); else if (home && img.length) toast("Obrázky sa pridávajú až v otvorenej scéne.");
+  if (!home && img.length) for (const f of img) await addPicture(A, f); else if (home && img.length) { if (!glb.length && !spl.length && !pro.length) return photoWizard(A, img); toast("Fotky nahrajte samostatne cez Priestor z fotky."); }
   if (!glb.length && !spl.length && !pro.length) return;
   if (!home && (glb.length || spl.length)) { const r = await ask({ title: "Čo s týmto súborom?", ok: "Pokračovať", fields: [{ k: "v", label: (glb[0] || spl[0]).name, type: "select", value: "new", opts: [["new", "Otvoriť ako novú scénu"], ["here", A.p.scan.mesh || A.p.scan.splat ? "Vymeniť sken v tejto scéne" : "Použiť ako sken tejto sály"], ...(glb.length ? [["model", "Pridať do sály ako predmet"]] : [])] }] }); if (!r) return; into = r.v; }
   if (into === "model") { for (const f of glb) await addModel(A, f); return; }
@@ -72,6 +76,8 @@ export async function homeAction(A, act, d) {
     case "upload": { const L = await pickFile(ACCEPT, true); if (L?.length) await addFiles(A, L); return; }
     case "uploadDemo": { try { await busy("Sťahujem ukážku…"); const r = await fetch("sala/ukazka/sken-ukazka.glb"); if (!r.ok) throw 0; const b = await r.blob(); busy(null); return addFiles(A, [new File([b], "Ukážková sála.glb")]); } catch (e) { busy(null); return toast("Ukážka sa nedala stiahnuť."); } }
     case "openProject": { const f = await pickFile(".sala,.json,application/json"); if (f) await addFiles(A, [f]); return; }
+    case "scanHelp": return say("Ako na sken a fotku", "Fotka: postavte sa do rohu alebo k stene, telefón držte rovno vo výške očí a odfoťte celú protiľahlú stenu aj s kúskom podlahy, stropu a bočných stien. Potom odfoťte zvyšné steny. Sken: v bezplatnej appke Scaniverse pomaly obíďte celú sálu a výsledok exportujte ako GLB alebo SPZ. Vždy si zmerajte aspoň jeden rozmer metrom.");
+    case "demoScene": { const p = freshProject(), v = p.variants[0], s = STYLES[0], r = autoLayout(p, { ok: false, tables: [], people: [], coming: [] }, { guests: 100, seats: 8, shape: "round", head: true, dance: true, dj: true, bar: true, buffet: true, candy: true }); p.name = "Ukážková sála"; p.items = r.items; v.palette = { ...PALETTES[s.pal], chair: s.chairCol }; v.base = { ...DEFAULT_DECOR, ...s.base }; p.updated = Date.now(); try { newScene(A, p); } catch (e) { say("Scéna sa nedala vytvoriť", e.message); } return; }
     case "noScan": {
       const r = await ask({ title: "Nová sála bez skenu", text: "Zadajte približné rozmery. Tvar, dvere a okná upravíte potom.", ok: "Vytvoriť sálu", fields: [{ k: "name", label: "Názov", value: "Naša sála" }, { k: "w", label: "Šírka (m)", type: "num", value: 20, min: 3, max: 100 }, { k: "d", label: "Dĺžka (m)", type: "num", value: 13, min: 3, max: 100 }, { k: "h", label: "Výška (m)", type: "num", value: "3,8", min: 2, max: 20 }] }); if (!r) return;
       const p = freshProject(); p.name = r.name || "Naša sála"; resizeRoom(p, r.w, r.d); p.room.height = r.h; p.room.openings.forEach(o => { o.h = Math.min(o.h, r.h - o.y - 0.1); }); p.room.openings = p.room.openings.filter(o => o.h > 0.3); try { newScene(A, p); } catch (e) { say("Scéna sa nedala vytvoriť", e.message); } return;

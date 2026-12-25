@@ -27,12 +27,15 @@
       "@sparkjsdev/spark": "./sala/vendor/spark/spark.module.min.js?v=1",
       "./sala/vendor/three/three.core.min.js": "./sala/vendor/three/three.core.min.js?v=1",
       "./sala/vendor/three/addons/utils/BufferGeometryUtils.js": "./sala/vendor/three/addons/utils/BufferGeometryUtils.js?v=1",
+      "./sala/js/ai.js": "./sala/js/ai.js?v=1",
       "./sala/js/app.js": "./sala/js/app.js?v=1",
       "./sala/js/assets.js": "./sala/js/assets.js?v=1",
       "./sala/js/autolayout.js": "./sala/js/autolayout.js?v=1",
       "./sala/js/catalog.js": "./sala/js/catalog.js?v=1",
       "./sala/js/checks.js": "./sala/js/checks.js?v=1",
       "./sala/js/dom.js": "./sala/js/dom.js?v=1",
+      "./sala/js/foto.js": "./sala/js/foto.js?v=1",
+      "./sala/js/fotomath.js": "./sala/js/fotomath.js?v=1",
       "./sala/js/geom.js": "./sala/js/geom.js?v=1",
       "./sala/js/home.js": "./sala/js/home.js?v=1",
       "./sala/js/idb.js": "./sala/js/idb.js?v=1",
@@ -50,6 +53,7 @@
       "./sala/js/scanmath.js": "./sala/js/scanmath.js?v=1",
       "./sala/js/scenes.js": "./sala/js/scenes.js?v=1",
       "./sala/js/seating.js": "./sala/js/seating.js?v=1",
+      "./sala/js/tvary.js": "./sala/js/tvary.js?v=1",
       "./sala/js/view.js": "./sala/js/view.js?v=1"
     }
   }
@@ -61,12 +65,15 @@
   <link rel="modulepreload" href="sala/vendor/three/addons/environments/RoomEnvironment.js?v=1">
   <link rel="modulepreload" href="sala/vendor/three/addons/loaders/GLTFLoader.js?v=1">
   <link rel="modulepreload" href="sala/vendor/three/addons/libs/meshopt_decoder.module.js?v=1">
+  <link rel="modulepreload" href="sala/js/ai.js?v=1">
   <link rel="modulepreload" href="sala/js/app.js?v=1">
   <link rel="modulepreload" href="sala/js/assets.js?v=1">
   <link rel="modulepreload" href="sala/js/autolayout.js?v=1">
   <link rel="modulepreload" href="sala/js/catalog.js?v=1">
   <link rel="modulepreload" href="sala/js/checks.js?v=1">
   <link rel="modulepreload" href="sala/js/dom.js?v=1">
+  <link rel="modulepreload" href="sala/js/foto.js?v=1">
+  <link rel="modulepreload" href="sala/js/fotomath.js?v=1">
   <link rel="modulepreload" href="sala/js/geom.js?v=1">
   <link rel="modulepreload" href="sala/js/home.js?v=1">
   <link rel="modulepreload" href="sala/js/idb.js?v=1">
@@ -84,6 +91,7 @@
   <link rel="modulepreload" href="sala/js/scanmath.js?v=1">
   <link rel="modulepreload" href="sala/js/scenes.js?v=1">
   <link rel="modulepreload" href="sala/js/seating.js?v=1">
+  <link rel="modulepreload" href="sala/js/tvary.js?v=1">
   <link rel="modulepreload" href="sala/js/view.js?v=1">
   <script type="module" src="sala/js/app.js?v=1"></script>
   <!-- verzie:koniec -->
@@ -95,6 +103,7 @@
     <div class="s-title"><b id="sceneName">3D sála</b> <span class="pill" id="demoTag" hidden>Ukážka<span> s vymyslenými hosťami</span></span> <small id="saved" role="status"></small></div>
     <div class="s-center"><div class="seg" id="modes" role="group" aria-label="Pohľad"></div><div class="seg" id="whats" role="group" aria-label="Podklad" hidden></div></div>
     <div class="s-tools">
+      <button type="button" class="btn sm ai-only" data-act="aiEdit" title="Upraviť sálu slovami"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19L16 8M14 4v3M20 10h-3M18 5l-2 2M9 5v2M8 6h2"/></svg><span>Upraviť slovami</span></button>
       <button type="button" class="btn sm icon" id="undo" data-act="undo" title="Späť (Ctrl+Z)" aria-label="Krok späť" disabled><svg class="ic" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h9a6 6 0 010 12h-3"/></svg></button>
       <button type="button" class="btn sm icon" id="redo" data-act="redo" title="Znova (Ctrl+Shift+Z)" aria-label="Krok dopredu" disabled><svg class="ic" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9h-9a6 6 0 000 12h3"/></svg></button>
       <button type="button" class="btn sm icon s-wide" data-act="measure" title="Zmerať vzdialenosť" aria-label="Zmerať vzdialenosť"><svg class="ic" viewBox="0 0 24 24"><path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/></svg></button>
@@ -121,6 +130,7 @@
     </div>
     <div class="s-walk" id="walkHelp" hidden><p class="k">Ťahaním sa rozhliadate, šípkami alebo W A S D chodíte. Esc ukončí prechádzku.</p><p class="d">Ťahaním sa rozhliadate, krúžkom chodíte.</p><div class="s-pad" id="pad" role="application" aria-label="Chôdza"><i></i></div></div>
     <section class="s-home" id="home" hidden aria-label="Moje scény"></section>
+    <section class="s-foto" id="foto" hidden aria-label="Priestor z fotky"></section>
     <div class="s-dropover" aria-hidden="true"><b>Pustite súbor sem</b></div>
     <div class="s-busy" id="busy"><i></i><span>Pripravujem sálu…</span></div>
     <div class="s-film" id="film" hidden><b>Nahrávam prelet…</b><div class="bar"><i></i></div><button type="button" class="btn sm">Zrušiť</button></div>

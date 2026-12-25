@@ -43,3 +43,8 @@
 28. **Hotový štýl prepíše aj výzdobu jednotlivých stolov**, aby výsledok sedel. Vráti sa jedným krokom späť.
 29. **Náhľady v ponuke sú jeden vopred nakreslený obrázok** (80 kB), nie živé 3D. Panel je tak rýchly aj na telefóne.
 30. **Všetky nové modely sú vlastný kód**, bez cudzích súborov a licencií.
+31. **Priestor z fotky je kváder.** Štyri rohy jednej steny a rozmery určia polohu fotoaparátu, fotka sa potom premietne na steny a strop. Funguje bez Claude, rohy sa označia ručne. Rozmery sú odhad a aplikácia to hovorí.
+32. **Čo na fotkách nevidno, doplní sa farbou steny v rovnakej výške.** Nič sa nevymýšľa. Podlaha sa z fotky štandardne neberie, lebo by na nej zostal rozmazaný nábytok.
+33. **Rozpoznanie fotky, slovné úpravy a predmety cez Claude fungujú len na stránke v Claude** a len po kliknutí. Vtedy sa fotka alebo rozloženie odošle Claude na účet používateľa. Mená hostí sa neposielajú. Na bežnom webe tieto tlačidlá nie sú a nič sa neodosiela.
+34. **Odpoveď od Claude sa berie ako nedôveryhodný vstup**: prejde rovnakou kontrolou ako súbor projektu, neznáme príkazy sa zahodia a celá úprava je jeden krok späť.
+35. **Stránka v Claude je kópia, ktorú pripraví `tools/claude-stranka.mjs`.** Má vlastné úložisko a s plánovačom na webe ani so Supabase nie je prepojená. Hostia sa prenášajú súborom zálohy, z ktorého si nechá len mená, účasť a stoly.

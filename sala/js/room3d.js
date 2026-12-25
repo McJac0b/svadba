@@ -27,7 +27,7 @@ function wallTexture(kind) {
 }
 const WALL_M = { brick: 1.05, stone: 1.9, boards: 1.2 };
 export class Room3D {
-  constructor() { this.group = new THREE.Group(); this.walls = []; this.key = ""; this.tex = new Map(); }
+  constructor(assets = null) { this.assets = assets; this.group = new THREE.Group(); this.walls = []; this.key = ""; this.tex = new Map(); }
   build(room) {
     const key = JSON.stringify(room); if (key === this.key) return; this.key = key;
     this.group.traverse(o => { o.geometry?.dispose(); if (o.material && o.material !== this.shadowMat) o.material.dispose(); }); this.group.clear(); this.walls = [];
@@ -36,6 +36,10 @@ export class Room3D {
     const fg = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
     this.floor = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map: this.tex.get(room.floor), color: room.floorTint || "#ffffff", roughness: { marble: 0.25, checker: 0.3, dark: 0.45, grass: 1, stone: 0.9 }[room.floor] || 0.62 })); this.floor.receiveShadow = true;
     this.ceil = new THREE.Mesh(new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2).translate(0, H, 0), new THREE.MeshStandardMaterial({ color: room.ceil || "#f8f5f0", roughness: 1, side: THREE.DoubleSide }));
+    // priestor z fotky: obrázky plôch sa načítajú z prehliadača a doplnia sa do materiálov
+    const X0 = Math.min(...C.map(c => c[0])), X1 = Math.max(...C.map(c => c[0])), Z0 = Math.min(...C.map(c => c[1])), Z1 = Math.max(...C.map(c => c[1])), on = room.photoOn !== false && !room.open && this.assets ? room.photo || [] : [], foto = k => on.find(f => f.s === k && (k > 3 || C.length === 4));
+    const skin = (f, m) => { this.assets.texture(f.file).then(t => { if (!t || this.key !== key) return; m.map = t; m.color.set("#ffffff"); m.needsUpdate = true; this.assets.changed?.(); }); return m; };
+    for (const [k, mesh] of [[4, this.floor], [5, this.ceil]]) { const f = foto(k); if (!f) continue; const uv = mesh.geometry.attributes.uv, ps = mesh.geometry.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, (ps.getX(i) - X0) / (X1 - X0), 1 - (ps.getZ(i) - Z0) / (Z1 - Z0)); if (k === 4) { mesh.material.map = null; mesh.material.color.set("#c9b8a4"); } skin(f, mesh.material); }
     this.group.add(this.floor, this.ceil);
     if (room.beams) { // trámy naprieč kratším smerom, orezané tvarom miestnosti
       const X = C.map(c => c[0]), Z = C.map(c => c[1]), x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z), ax = x1 - x0 > z1 - z0, lo = ax ? x0 : z0, hi = ax ? x1 : z1, n = Math.max(1, Math.round((hi - lo) / 1.8)), bm = new THREE.MeshStandardMaterial({ color: "#6f4d33", roughness: 0.8 });
@@ -46,12 +50,13 @@ export class Room3D {
     const wallMat = new THREE.MeshStandardMaterial({ color: room.wall, roughness: 0.95, ...(ws ? { map: this.tex.get("w-" + ws) } : {}) }), trim = new THREE.MeshStandardMaterial({ color: "#fbf8f3", roughness: 0.6 }), door = new THREE.MeshStandardMaterial({ color: "#b08b66", roughness: 0.55 }), glass = new THREE.MeshBasicMaterial({ color: "#dcebf5" });
     this.glass = glass;
     C.forEach((a, i) => {
-      const b = C[(i + 1) % C.length], L = dist(a, b); if (L < 0.01) return; const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, nx = -uz * s, nz = ux * s, g = new THREE.Group(), ry = Math.atan2(-uz, ux);
+      const b = C[(i + 1) % C.length], L = dist(a, b); if (L < 0.01) return; const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, nx = -uz * s, nz = ux * s, g = new THREE.Group(), ry = Math.atan2(-uz, ux), pf = foto(i), pm = pf && skin(pf, new THREE.MeshStandardMaterial({ color: room.wall, roughness: 1, side: THREE.DoubleSide }));
       // diel steny: od–do pozdĺž, výška od–do; diely sa o pár mm prekrývajú, aby medzi nimi nepresvitalo pozadie
       const seg = (t0, t1, y0, y1, mat = wallMat, th = T, out = T / 2) => { if (t1 - t0 < 0.005 || y1 - y0 < 0.005) return; const m = new THREE.Mesh(new THREE.BoxGeometry(t1 - t0 + 0.004, y1 - y0 + 0.004, th), mat); const t = (t0 + t1) / 2; m.position.set(a[0] + ux * t - nx * out, (y0 + y1) / 2, a[1] + uz * t - nz * out); m.rotation.y = ry; m.receiveShadow = true; g.add(m);
+        if (pm && mat === wallMat) { const q = new THREE.Mesh(new THREE.PlaneGeometry(t1 - t0, y1 - y0), pm), uv = q.geometry.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, (t0 + uv.getX(k) * (t1 - t0)) / L, (y0 + uv.getY(k) * (y1 - y0)) / H); q.position.set(a[0] + ux * t + nx * 0.004, m.position.y, a[1] + uz * t + nz * 0.004); q.rotation.y = ry; q.receiveShadow = true; g.add(q); return; }
         if (ws && mat === wallMat) { const G = m.geometry, uv = G.attributes.uv, ps = G.attributes.position, k = 1 / WALL_M[ws]; for (let i = 0; i < uv.count; i++) uv.setXY(i, (ps.getX(i) + t + ps.getZ(i)) * k, (ps.getY(i) + m.position.y) * k); }
         if (panel && mat === wallMat && t1 - t0 > 0.5 && y1 - y0 > 1.2) { const n = Math.max(1, Math.round((t1 - t0) / 1.15)), W = (t1 - t0) / n, bar = (a0, a1, b0, b1) => seg(a0, a1, b0, b1, trim, 0.018, -0.009); for (let i = 0; i < n; i++) { const a0 = t0 + i * W + 0.12, a1 = t0 + (i + 1) * W - 0.12; if (a1 - a0 < 0.15) continue; const lo = Math.max(y0, 0), mid = lo < 0.5 ? 0.95 : lo; for (const [p, q] of [...(lo < 0.5 ? [[0.2, 0.8]] : []), [mid + 0.08, y1 - 0.18]]) { if (q - p < 0.25) continue; bar(a0, a1, p, p + 0.03); bar(a0, a1, q - 0.03, q); bar(a0, a0 + 0.03, p, q); bar(a1 - 0.03, a1, p, q); } } if (y0 < 0.1) seg(t0, t1, 0.86, 0.91, trim, 0.03, -0.015); } };
-      const ops = room.openings.filter(o => o.wall === i).map(o => { const q = openingPos(room, o); return { o, t0: Math.max(0, q.at - o.w / 2), t1: Math.min(L, q.at + o.w / 2), y0: o.kind === "door" ? 0 : Math.min(o.y, H - 0.1), y1: Math.min(H, (o.kind === "door" ? 0 : o.y) + o.h) }; }).sort((p, q) => p.t0 - q.t0);
+      const ops = room.openings.filter(o => o.wall === i && !(pm && o.ph)).map(o => { const q = openingPos(room, o); return { o, t0: Math.max(0, q.at - o.w / 2), t1: Math.min(L, q.at + o.w / 2), y0: o.kind === "door" ? 0 : Math.min(o.y, H - 0.1), y1: Math.min(H, (o.kind === "door" ? 0 : o.y) + o.h) }; }).sort((p, q) => p.t0 - q.t0);
       let cur = 0; // prekrývajúce sa otvory sa orežú, stena tak nikdy nemá dvojité diely
       for (const q of ops) { const t0 = Math.max(q.t0, cur); if (q.t1 <= t0) continue; seg(cur, t0, 0, H); seg(t0, q.t1, 0, q.y0); seg(t0, q.t1, q.y1, H); cur = q.t1;
         const f = 0.07; seg(t0, t0 + f, q.y0, q.y1, trim, T + 0.05); seg(q.t1 - f, q.t1, q.y0, q.y1, trim, T + 0.05); seg(t0, q.t1, q.y1 - f, q.y1, trim, T + 0.05);
@@ -60,7 +65,7 @@ export class Room3D {
       }
       seg(cur, L, 0, H);
       // soklová lišta
-      let k = 0; for (const q of ops.filter(q => q.o.kind === "door")) { seg(k, q.t0, 0, 0.09, trim, 0.02, -0.01); k = q.t1; } seg(k, L, 0, 0.09, trim, 0.02, -0.01);
+      let k = 0; if (!pm) { for (const q of ops.filter(q => q.o.kind === "door")) { seg(k, q.t0, 0, 0.09, trim, 0.02, -0.01); k = q.t1; } seg(k, L, 0, 0.09, trim, 0.02, -0.01); }
       this.group.add(g); this.walls.push({ g, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, nx, nz });
     });
   }

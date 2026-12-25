@@ -9,7 +9,7 @@ import { roundSize, rectSize } from "./autolayout.js";
 import { Files } from "./idb.js";
 import { View } from "./view.js";
 import { heightOf } from "./models.js";
-import { $, esc, metre, toast, say, busy } from "./dom.js";
+import { $, esc, metre, toast, say, busy, inClaude } from "./dom.js";
 import { Assets } from "./assets.js";
 import { renderPanel, renderInspector, renderTop, panelAction, panelChange } from "./panels.js";
 import { Scenes } from "./scenes.js";
@@ -110,8 +110,8 @@ A.movable = movable;
 
 const place = it => ({ body: bodyShape(it), zone: zoneShape(it, isTable(it) ? seatsOf(it, A.planner) : 0) });
 /* nájde najbližšie voľné miesto k danému bodu */
-function freeSpot(it, cx, cz) {
-  const others = A.all.filter(o => o.id !== it.id && !TYPES[o.type].flat && !TYPES[o.type].hang).map(place), t = TYPES[it.type], poly = A.p.room.corners;
+function freeSpot(it, cx, cz, all = A.all, poly = A.p.room.corners) {
+  const others = all.filter(o => o.id !== it.id && !TYPES[o.type].flat && !TYPES[o.type].hang).map(place), t = TYPES[it.type];
   const ok = air => { const m = place(it); return roomSlack(t.table ? m.zone : m.body, poly) >= 0 && (t.flat || others.every(o => gap(m.zone, o.zone).d >= air)); };
   for (const air of [A.p.settings.aisle, 0.05]) for (let r = 0; r <= 14; r += 0.3) for (let k = 0, n = r ? Math.ceil(r * 14) : 1; k < n; k++) { const a = k / n * 6.2832; it.x = Math.round((cx + Math.cos(a) * r) * 20) / 20; it.z = Math.round((cz + Math.sin(a) * r) * 20) / 20; if (ok(air)) return true; }
   it.x = cx; it.z = cz; return false;
@@ -125,6 +125,9 @@ export function addItem(type, over = {}, near = null) {
   commitSel(`Pridať: ${t.label}`, () => store.add(it), [it.id]); return it;
 }
 A.addItem = addItem;
+/* voľné miesto pre predmet v inom (rozpracovanom) projekte */
+A.reloadPlanner = () => { loadPlanner(); sync(); };
+A.findSpot = (p, v, it) => { const t = TYPES[it.type], C = p.room.corners, B = polyBounds(C), m = [(B.x0 + B.x1) / 2, (B.z0 + B.z1) / 2]; if (t.wall || it.type === "drape") { const w = openingPos(p.room, { wall: 0, at: dist(C[0], C[1]) / 2, w: it.w }), o = t.wall ? it.d / 2 + 0.02 : 0.12; it.x = w.x + w.nx * o; it.z = w.z + w.nz * o; it.rot = Math.atan2(w.nx, w.nz); it.h = Math.min(it.h, p.room.height - 0.1); } else if (t.hang) { it.x = m[0]; it.z = m[1]; } else freeSpot(it, ...m, [...p.items, ...v.items], C); };
 /* hotová zostava: predmety v jednej skupine, na najbližšie miesto, kam sa celá zmestí */
 export function addSet(k) {
   const S = SETS.find(s => s.k === k), gid = uid("g"), L = S.items.map(([type, x, z, deg, o = {}]) => { const t = TYPES[type]; return { id: uid("i"), type, x, z, rot: deg * Math.PI / 180, w: t.w, d: t.d, h: t.h, ...(t.table ? { seats: t.seats } : {}), ...(t.y ? { y: t.y } : {}), ...(t.text ? { text: t.text } : {}), g: gid, ...o }; });
@@ -319,4 +322,4 @@ async function start() {
 }
 export { freshProject, seatedAt };
 start();
-if ("serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b/.test(location.search))) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { }));
+if (!inClaude() && "serviceWorker" in navigator && (location.protocol === "https:" || /[?&]sw\b/.test(location.search))) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => { }));
