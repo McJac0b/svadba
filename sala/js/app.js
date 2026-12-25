@@ -54,7 +54,7 @@ store.on(i => { if (i.saved) return renderTop(A); if (i.same) return renderInspe
 
 function drawLabels() {
   const s = A.p.settings, V = A.view, top = V.mode === "top", L = [], N = [];
-  if (!V.split && !A.film) for (const it of A.all) {
+  if (!V.split && !A.film && !A.wiz) for (const it of A.all) {
     const y = (it.y || 0) + heightOf(it, A.p.room.height), t = TYPES[it.type];
     if (s.labels && !isDecor(it.type) && t.group !== "stavba" && t.group) {
       const a = A.seats.get(it.id), n = isTable(it) ? seatsOf(it, A.planner) : 0, pt = it.ref && A.planner.tables.find(q => q.id === it.ref);
@@ -70,7 +70,8 @@ A.drawLabels = drawLabels;
 const ACC = "#b5476f", RED = "#d23c30", ORA = "#d98324", BLU = "#2f6f9f";
 export function drawTools(guides = []) {
   const V = A.view, d = { outlines: [], lines: [], fills: [], handles: [], labels: [], boxes: [] }; if (!V) return;
-  if (!V.split && V.mode !== "walk" && !A.film) {
+  if (A.wiz) scanTool(A, d);
+  else if (!V.split && V.mode !== "walk" && !A.film) {
     const by = new Map(A.all.map(i => [i.id, i])), shapeOf = it => bodyShape(it);
     for (const q of A.problems) if (q.sev === "err" || A.tab === "kontrola") for (const id of q.items) { const it = by.get(id); if (it && !A.sel.has(id)) d.outlines.push({ shape: shapeOf(it), color: q.sev === "err" ? RED : ORA, w: 0.05, op: 0.85 }); }
     if (A.tab === "kontrola") { for (const o of A.p.room.openings.filter(o => o.kind === "door")) d.fills.push({ shape: doorZone(A.p.room, o, A.p.settings.door), color: A.problems.some(q => q.kind === "door" && q.id.startsWith("door")) ? ORA : "#3d8a72", op: 0.16 }); }

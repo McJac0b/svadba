@@ -1,6 +1,6 @@
 /* Sprievodca importom skenu: nahrať → podlaha → mierka → orez → uložiť. Potom splat (3+ zhodné body) a skrývanie zvyškov nábytku. */
 import { checkGlb, loadGlb } from "./scan3d.js";
-import { autoAlign, robustBounds, detectFloor, buildGrid, sampleTris } from "./scanmath.js";
+import { autoAlign, alignPoints, robustBounds, detectFloor, buildGrid, sampleTris } from "./scanmath.js";
 import { mul, rotToY, rotY, scaleM, translate, plane3, apply, dist3, fitSimilarity, rotPt, scaleOf } from "./geom.js";
 import { uid } from "./project.js";
 import { toast, say, busy, pickFile, metre, fmt, num, ask } from "./dom.js";
@@ -51,7 +51,7 @@ export async function editMesh(A) {
   const s = A.p.scan.mesh; if (!s || A.loadedMesh !== s.file) return toast("Sken ešte nie je načítaný."); const b = robustBounds(A.view.scan.tris, s.m);
   A.wiz = { kind: "mesh", step: "floor", edit: s.file, name: s.name, size: s.size, m: s.m.slice(), pts: [], factor: 1, crop: structuredClone(s.crop), hide: structuredClone(s.hide), cut: s.cut, makeRoom: false, floor: { rms: s.floorRms, max: s.floorRms * 2 } }; enter(A, b);
 }
-function enter(A, bounds) { A.sel.clear(); A.setTool(null); A.tab = "sala"; document.body.classList.add("panel-open", "wizard"); if (A.view.mode === "walk") A.setMode("3d"); A.view.layer.group.visible = false; A.view.labels.mesh.visible = A.view.names.mesh.visible = false; place(A); A.view.show(A.wiz.kind === "splat" ? A.wiz.side : "mesh"); if (bounds) A.view.frame(rectOf(bounds), "both"); redraw(A); }
+function enter(A, bounds) { A.sel.clear(); A.setTool(null); A.tab = "sala"; document.body.classList.add("panel-open", "wizard"); if (A.view.mode === "walk") A.setMode("3d"); A.view.layer.group.visible = false; A.view.r.shadowMap.needsUpdate = true; A.drawLabels(); place(A); A.view.show(A.wiz.kind === "splat" ? A.wiz.side : "mesh"); if (bounds) A.view.frame(rectOf(bounds), "both"); redraw(A); }
 function place(A) { const w = A.wiz, S = A.view.scan; if (w.kind !== "mesh") return; S.setMatrix(w.m); S.setClip({ crop: w.step === "crop" ? w.crop : WIDE, cut: w.step === "crop" ? w.cut : null, hide: w.step === "crop" ? w.hide : [] }); if (w.step !== "crop") { const b = w.b = robustBounds(S.tris, w.m); S.setClip({ crop: { min: b.min.map(v => v - 1.5), max: b.max.map(v => v + 1.5) }, cut: b.max[1] - 0.4 }); } A.view.invalidate(3); }
 export function leave(A) { A.wiz = null; document.body.classList.remove("wizard"); A.setTool(null); A.view.layer.group.visible = true; const m = A.p.scan.mesh; if (!m || A.loadedMesh !== m.file) { A.view.scan.setMesh(null); A.loadedMesh = null; } A.view.what = ""; A.sync(); A.view.frame(A.p.room.corners, "both"); }
 export const bounds = A => A.wiz.b || robustBounds(A.view.scan.tris, A.wiz.m);
@@ -88,13 +88,13 @@ async function saveMesh(A) {
     A.p.scan.mesh = { file: id, name: w.name, size: w.blob?.size || w.size || 0, m: w.m, crop: w.crop, cut: w.cut, hide: w.hide, floorRms: rms }; A.p.view = "mesh"; A.loadedMesh = id;
     if (w.rescaled && w.edit && A.p.scan.splat) toast("Mierka sa zmenila. Zarovnajte znova aj splat.", 6000);
     if (w.makeRoom) { const r = v => Math.round(v * 100) / 100, x0 = Math.max(w.crop.min[0], b.min[0]), x1 = Math.min(w.crop.max[0], b.max[0]), z0 = Math.max(w.crop.min[2], b.min[2]), z1 = Math.min(w.crop.max[2], b.max[2]); A.p.room.corners = [[r(x0), r(z0)], [r(x1), r(z0)], [r(x1), r(z1)], [r(x0), r(z1)]]; A.p.room.height = Math.max(1.8, r(Math.min(w.crop.max[1], b.max[1]))); A.p.room.openings = []; }
-    A.wiz = null; document.body.classList.remove("wizard"); A.view.layer.group.visible = true; A.setTool(null); A.view.what = ""; busy(null); A.store.settle("Uložiť sken"); A.sync(); A.view.frame(A.p.room.corners, "both"); toast("Sken je uložený. Skontrolujte steny a pridajte dvere a okná.", 5000);
+    A.wiz = null; document.body.classList.remove("wizard"); A.view.layer.group.visible = true; A.setTool(null); A.view.what = ""; busy(null); A.store.settle("Uložiť sken"); A.sync(); A.view.frame(A.p.room.corners, "both"); toast(A.problems.some(q => q.kind === "outside") ? "Sken je uložený. Časť nábytku je mimo novej sály, pomôže Stoly → Navrhnúť rozloženie." : "Sken je uložený. Skontrolujte steny a pridajte dvere a okná.", 6000);
   } catch (e) { busy(null); await say("Sken sa nepodarilo uložiť", e.message); }
 }
 export function scanClick(A, e) {
   const w = A.wiz, V = A.view, ray = V.rayAt(e.clientX, e.clientY);
   if (w.kind === "splat") {
-    if (w.side === "mesh") { const q = V.scan.pickMesh(ray); if (!q) return toast("Kliknite priamo na sken."); w.open = q; w.side = "splat"; V.show("splat"); } else { const q = V.scan.pickSplat(ray, 0.03 * w.spread); if (!q) return toast("Tu nie je žiadny bod splatu, skúste vedľa."); w.pairs.push({ a: w.open, b: apply(inverse(w.m), q) }); w.open = null; w.side = "mesh"; w.fit = null; V.show("mesh"); }
+    if (w.side === "mesh") { const q = V.scan.pickMesh(ray); if (!q) return toast("Kliknite priamo na sken."); w.open = q; w.side = "splat"; V.show("splat"); } else { const q = V.scan.pickSplat(ray, w.tol); if (!q) return toast("Tu nie je žiadny bod splatu, skúste vedľa."); w.pairs.push({ a: w.open, b: apply(inverse(w.m), q) }); w.open = null; w.side = "mesh"; w.fit = null; V.show("mesh"); }
     return redraw(A);
   }
   if (!w.pick) return; const q = V.scan.pickMesh(ray); if (!q) return toast("Kliknite priamo na sken.");
@@ -108,14 +108,18 @@ const inverse = m => { const s2 = m[0] ** 2 + m[1] ** 2 + m[2] ** 2, R = [m[0] /
 export async function openSplat(A, blob, name) {
   if (!A.p.scan.mesh) return say("Najprv nahrajte GLB", "Rozmery a podlaha sa berú z meshu. Splat sa k nemu zarovná pomocou troch zhodných bodov."); if (A.loadedMesh !== A.p.scan.mesh.file) return toast("Počkajte, kým sa načíta sken.");
   if (!blob) { const f = await pickFile(".spz,.ply"); if (!f) return; blob = f; name = f.name; }
-  try { await busy("Načítavam splat…"); const r = await A.view.scan.loadSplat(blob, name || "splat.spz"); A.loadedSplat = null; if (r.warn) toast(r.warn, 6000); const m = guess(A); A.view.scan.setSplatMatrix(m); A.wiz = { kind: "splat", step: "pairs", side: "mesh", blob, name: name || "splat.spz", m, m0: m, pairs: [], spread: 1, count: r.count }; busy(null); enter(A); }
+  try { await busy("Načítavam splat…"); const r = await A.view.scan.loadSplat(blob, name || "splat.spz"); A.loadedSplat = null; if (r.warn) toast(r.warn, 6000); const m = guess(A); A.view.scan.setSplatMatrix(m); A.wiz = { kind: "splat", step: "pairs", side: "mesh", blob, name: name || "splat.spz", m, m0: m, pairs: [], tol: spacing(A), count: r.count }; busy(null); enter(A); }
   catch (e) { busy(null); A.view.scan.setSplat(null); A.loadedSplat = null; A.wiz = null; A.sync(); await say("Splat sa nedal načítať", e.message); }
 }
+/* pri riedkom splate treba hľadať v širšom okolí kliknutia: vychádza z priemernej vzdialenosti bodov na povrchu sály */
+function spacing(A) { const c = A.p.scan.mesh.crop, [w, h, d] = c.max.map((v, i) => v - c.min[i]); return Math.min(0.2, Math.max(0.03, 1.1 * Math.sqrt(2 * (w * d + w * h + d * h) / (A.view.scan.splatPts.length / 3 || 1)))); }
 /* prvý odhad: rovnaké súradnice ako mesh; ak to veľkostne nesedí, tak stred a veľkosť podľa meshu */
 function guess(A) {
   const P = A.view.scan.splatPts, B = m => { const L = [[], [], []]; for (let i = 0; i < P.length; i += 3 * Math.max(1, Math.floor(P.length / 60000))) { const q = apply(m, [P[i], P[i + 1], P[i + 2]]); q.forEach((v, k) => L[k].push(v)); } return L.map(v => { v.sort((a, b) => a - b); return [v[Math.floor(v.length * 0.01)], v[Math.floor(v.length * 0.99)]]; }); };
   const c = A.p.scan.mesh.crop, size = Math.hypot(...c.max.map((v, i) => v - c.min[i])), M = A.p.scan.mesh.m, b = B(M), s = Math.hypot(...b.map(v => v[1] - v[0])), mid = b.map(v => (v[0] + v[1]) / 2), cm = c.max.map((v, i) => (v + c.min[i]) / 2);
-  if (Math.abs(s / size - 1) < 0.15 && dist3(mid, cm) < size * 0.08) return M.slice(); return fitBox(b, cm, size, M);
+  if (Math.abs(s / size - 1) < 0.15 && dist3(mid, cm) < size * 0.08) return M.slice();
+  const T = sampleTris(A.view.scan.tris, 20000, 5).pts.map(q => apply(M, q.p)).filter(p => A.view.scan.visible(p, false)), dot = r => [M[1], M[5], M[9]].map(v => v / scaleOf(M) * r);
+  return alignPoints(P, dot(1), T, c) || fitBox(b, cm, size, M);
 }
 const fitBox = (b, cm, size, M) => { const k = size / Math.hypot(...b.map(v => v[1] - v[0])), mid = b.map(v => (v[0] + v[1]) / 2); return mul(translate(cm[0], cm[1], cm[2]), mul(scaleM(k), mul(translate(-mid[0], -mid[1], -mid[2]), M))); };
 async function splatAct(A, act) {

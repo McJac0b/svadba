@@ -32,7 +32,7 @@ export class View {
     this.pts = Array.from({ length: 6 }, () => { const l = new THREE.PointLight("#fff", 0, 12, 1.6); this.scene.add(l); return l; }); this.spots = PARTY.map(c => { const l = new THREE.SpotLight(c, 0, 26, 0.42, 0.6, 1.3); this.scene.add(l, l.target); return l; });
     this.room = new Room3D(); this.scan = new Scan3D(r, () => this.invalidate()); this.layer = new ContentLayer(assets); this.other = null; this.assets = assets;
     this.labels = new Labels(false, 20); this.names = new Labels(true, 19, 9.5); this.tool = new THREE.Group(); this.tool.renderOrder = 15; this.toolLabels = new Labels(false, 22);
-    this.scene.add(this.room.group, this.scan.group, this.layer.group, this.labels.mesh, this.names.mesh, this.tool, this.toolLabels.mesh);
+    this.text = new THREE.Group(); this.text.renderOrder = 30; this.text.add(this.names.mesh, this.labels.mesh, this.toolLabels.mesh); this.scene.add(this.room.group, this.scan.group, this.layer.group, this.tool, this.text); // skupina má vyššie poradie, inak by čiary prekryli popisy
     this.mode = "3d"; this.what = "room"; this.opts = { ceiling: false, autoWalls: true }; this.split = false; this.size = { w: 1, h: 1 }; this.anim = false; this.ray = new THREE.Raycaster(); this.handles = []; this.dirty = 2; this.frames = 0; this.time = 0;
     new ResizeObserver(() => this.resize()).observe(host); this.resize(); this.syncControls(); let last = performance.now();
     const loop = t => { this.raf = requestAnimationFrame(loop); const dt = Math.min(0.1, (t - last) / 1000); last = t; this.onFrame?.(dt); if (this.mode === "3d") this.c3.update(); if (this.anim) { this.time += dt; this.dirty = Math.max(this.dirty, 1); } if (this.dirty > 0 && !this.hold) { this.dirty--; this.render(); } };

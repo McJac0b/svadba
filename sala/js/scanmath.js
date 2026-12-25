@@ -1,5 +1,5 @@
 /* Výpočty nad meshom zo skenu: podlaha, natočenie, orez, prekážky. Vstup je pole trojuholníkov (9 čísel na trojuholník). */
-import { apply, mul, rotToY, rotY, translate, unit, eigSym, polyBounds, circle, gap } from "./geom.js";
+import { apply, mul, rotToY, rotY, translate, scaleM, unit, eigSym, polyBounds, circle, gap } from "./geom.js";
 
 const rng = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
 
@@ -123,4 +123,22 @@ export function gridHits(shape, g, inset = 0.05) {
     for (let i = Math.max(0, Math.floor((b.x0 - g.x0) / g.cell)); i <= Math.min(g.nx - 1, (b.x1 - g.x0) / g.cell); i++)
       if (g.cells[j * g.nx + i] > 1 && gap(circle(g.x0 + (i + 0.5) * g.cell, g.z0 + (j + 0.5) * g.cell, r), shape).d < -inset - r) hits++;
   return hits;
+}
+/* Predbežné zarovnanie bodov splatu na mesh: nájde podlahu, vyrovná steny, odhadne mierku a zo 4 otočení vyberie to, ktoré mesh najlepšie pokrýva.
+   P = body splatu (x,y,z,…), up = približný smer nahor v jeho súradniciach, ref = body meshu vo svete, box = orez sály. Presnosť dodajú až označené body. */
+export function alignPoints(P, up, ref, box, seed = 3) {
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, n = P.length / 3, S = []; if (n < 200) return null;
+  for (let i = 0; i < Math.min(5000, n); i++) { const k = Math.floor(rnd() * n) * 3; S.push([P[k], P[k + 1], P[k + 2]]); }
+  const pct = (L, q) => L[Math.min(L.length - 1, Math.floor(L.length * q))], ext = (L, f) => { const v = L.map(f).sort((a, b) => a - b); return [pct(v, 0.01), pct(v, 0.99)]; };
+  const diag = Math.hypot(...[0, 1, 2].map(k => { const e = ext(S, p => p[k]); return e[1] - e[0]; })), tol = diag * 0.006; let best = null;
+  for (let t = 0; t < 700; t++) { const a = S[Math.floor(rnd() * S.length)], b = S[Math.floor(rnd() * S.length)], c = S[Math.floor(rnd() * S.length)], u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]); let m = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; const l = Math.hypot(...m); if (l < diag * diag * 0.01) continue; m = m.map(v => v / l); const s = m[0] * up[0] + m[1] * up[1] + m[2] * up[2]; if (Math.abs(s) < 0.75) continue; if (s < 0) m = m.map(v => -v); const d = m[0] * a[0] + m[1] * a[1] + m[2] * a[2]; let k = 0; for (let i = 0; i < S.length; i += 2) if (Math.abs(m[0] * S[i][0] + m[1] * S[i][1] + m[2] * S[i][2] - d) < tol) k++; if (!best || k > best.k) best = { k, m, d }; }
+  if (!best || best.k < S.length * 0.02) return null;
+  let H = rotToY(best.m), Q = S.map(p => apply(H, p));
+  for (let r = 0; r < 3; r++) { const L = Q.filter(p => Math.abs(p[1] - best.d) < tol * 1.5), o = [0, 1, 2].map(k => L.reduce((s, p) => s + p[k], 0) / L.length); let xx = 0, zz = 0, xz = 0, xy = 0, zy = 0; for (const p of L) { const x = p[0] - o[0], y = p[1] - o[1], z = p[2] - o[2]; xx += x * x; zz += z * z; xz += x * z; xy += x * y; zy += z * y; } const D = xx * zz - xz * xz; if (L.length < 20 || D < 1e-12) break; H = mul(rotToY(unit([-(xy * zz - zy * xz) / D, 1, -(zy * xx - xy * xz) / D])), H); Q = S.map(p => apply(H, p)); best.d = apply(rotToY(unit([-(xy * zz - zy * xz) / D, 1, -(zy * xx - xy * xz) / D])), o)[1]; }
+  const side = a => { const c = Math.cos(a), s = Math.sin(a), x = ext(Q, p => p[0] * c + p[2] * s), z = ext(Q, p => -p[0] * s + p[2] * c); return { x, z, A: (x[1] - x[0]) * (z[1] - z[0]) }; };
+  let yaw = 0, A = Infinity; for (let a = 0; a < 90; a += 1.5) { const v = side(a * Math.PI / 180).A; if (v < A) { A = v; yaw = a; } } for (let a = yaw - 1.5, y0 = yaw; a <= y0 + 1.5; a += 0.15) { const v = side(a * Math.PI / 180).A; if (v < A) { A = v; yaw = a; } }
+  const W = box.max[0] - box.min[0], D = box.max[2] - box.min[2], cell = 0.3, key = (x, y, z) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`, set = new Set(); for (const p of ref) for (const dy of [0, cell]) set.add(key(p[0], p[1] + dy - cell / 2, p[2]));
+  const y0 = ext(Q, p => p[1])[0], k = Math.sqrt(W * D / A), mid = [(box.min[0] + box.max[0]) / 2, (box.min[2] + box.max[2]) / 2]; let out = null;
+  for (let r = 0; r < 4; r++) { const R = mul(rotY(yaw * Math.PI / 180 + r * Math.PI / 2), H), q = S.map(p => apply(R, p)), x = ext(q, p => p[0]), z = ext(q, p => p[2]), m = mul(translate(mid[0] - (x[0] + x[1]) / 2 * k, -y0 * k, mid[1] - (z[0] + z[1]) / 2 * k), mul(scaleM(k), R)); let hit = 0; for (let i = 0; i < S.length; i += 2) { const p = apply(m, S[i]); if (set.has(key(...p))) hit++; } if (!out || hit > out.hit) out = { hit, m }; }
+  return out.m;
 }

@@ -50,7 +50,7 @@ export class Scan3D {
     this.renderer = renderer; this.invalidate = invalidate; this.group = new THREE.Group(); this.mesh = null; this.splat = null; this.tris = null; this.spark = null;
     this.u = { uMin: { value: new THREE.Vector3(-1e3, -1e3, -1e3) }, uMax: { value: new THREE.Vector3(1e3, 1e3, 1e3) }, uN: { value: 0 }, uHide: { value: Array.from({ length: MAXH }, () => new THREE.Matrix4()) } };
     this.box = { min: [-1e3, -1e3, -1e3], max: [1e3, 1e3, 1e3] }; this.live = { min: [-1e3, -1e3, -1e3], max: [1e3, 1e3, 1e3] }; this.hide = []; this.cutY = null; this.tint = new THREE.Color(1, 1, 1); this.mats = [];
-    const g = new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2); this.shadow = new THREE.Mesh(g, new THREE.ShadowMaterial({ opacity: 0.28 })); this.shadow.position.y = 0.012; this.shadow.receiveShadow = true; this.shadow.visible = false; this.group.add(this.shadow);
+    const g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.shadow = new THREE.Mesh(g, new THREE.ShadowMaterial({ opacity: 0.28 })); this.shadow.position.y = 0.012; this.shadow.receiveShadow = true; this.shadow.visible = false; this.group.add(this.shadow);
   }
   setMesh(scene) {
     if (this.mesh) { this.group.remove(this.mesh); this.mesh.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); }
@@ -62,10 +62,11 @@ export class Scan3D {
       o.material.userData.base = o.material.color.clone(); this.mats.push(o.material); });
     this.mesh = root; this.group.add(root); this.setTint(this.tint);
   }
+  /* orez a skryté časti v shaderi; hrbole podlahy do 6 cm sa len pri kreslení vyrovnajú, aby neprerážali parket (rozmery ani výber bodov to nemení) */
   patch(mat) {
     mat.onBeforeCompile = s => {
       Object.assign(s.uniforms, this.u);
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSala;").replace("#include <project_vertex>", "#include <project_vertex>\nvSala = (modelMatrix * vec4(transformed, 1.)).xyz;");
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSala;").replace("#include <project_vertex>", `#include <project_vertex>\nvec4 wSala = modelMatrix * vec4(transformed, 1.); vSala = wSala.xyz;\nif(wSala.y > 0. && wSala.y < .12){ wSala.y = wSala.y < .06 ? 0. : (wSala.y - .06) * 2.; gl_Position = projectionMatrix * viewMatrix * wSala; }`);
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vSala; uniform vec3 uMin; uniform vec3 uMax; uniform int uN; uniform mat4 uHide[${MAXH}];`)
         .replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\nif(any(lessThan(vSala,uMin))||any(greaterThan(vSala,uMax))) discard;\nfor(int i=0;i<${MAXH};i++){ if(i>=uN) break; vec3 q=(uHide[i]*vec4(vSala,1.)).xyz; if(all(lessThan(abs(q),vec3(.5)))) discard; }`);
     };
@@ -75,7 +76,7 @@ export class Scan3D {
   setMatrix(m) { if (this.mesh) { this.mesh.matrix.fromArray(m); this.mesh.matrixWorldNeedsUpdate = true; } }
   /* orez, strop a orezové boxy */
   setClip({ crop, cut = null, hide = [] }) {
-    this.box = { min: crop.min.slice(), max: crop.max.slice() }; this.cutY = cut; this.hide = hide.slice(0, MAXH);
+    this.box = { min: crop.min.slice(), max: crop.max.slice() }; this.shadow.position.set((crop.min[0] + crop.max[0]) / 2, 0.012, (crop.min[2] + crop.max[2]) / 2); this.shadow.scale.set(Math.min(200, crop.max[0] - crop.min[0]), 1, Math.min(200, crop.max[2] - crop.min[2])); this.cutY = cut; this.hide = hide.slice(0, MAXH);
     this.inv = this.hide.map(b => new THREE.Matrix4().compose(new THREE.Vector3(...b.c), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rot || 0), new THREE.Vector3(...b.s)).invert());
     this.u.uN.value = this.inv.length; this.inv.forEach((m, i) => this.u.uHide.value[i].copy(m)); this.lastCull = ""; this.syncSplat();
   }
