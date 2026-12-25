@@ -21,7 +21,7 @@ export const freshProject = () => {
 };
 
 /* ---------- kontrola a oprava načítaných dát ---------- */
-const N = (v, d, a = -1e4, b = 1e4) => typeof v === "number" && isFinite(v) ? clamp(v, a, b) : d;
+const N = (v, d, a = -1e4, b = 1e4) => typeof v === "number" && isFinite(v) ? clamp(v, a, b) + 0 : d; // + 0 zmení −0 na 0
 const STR = (v, d = "", n = 80) => typeof v === "string" ? v.slice(0, n) : d;
 const ID = (v, p) => typeof v === "string" && /^[\w:.-]{1,80}$/.test(v) ? v : uid(p);
 const COL = (v, d) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d;

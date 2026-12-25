@@ -2,7 +2,7 @@
 import * as THREE from "three";
 const FONT = '"Mulish", "Segoe UI", system-ui, sans-serif';
 const VS = `attribute vec3 aPos; attribute vec4 aUv; attribute vec2 aSize; varying vec2 vUv; uniform float uK; uniform bool uOrtho; uniform float uFar;
-void main(){ vec4 mv = modelViewMatrix * vec4(aPos,1.); float s = uOrtho ? 1. : clamp(-mv.z*0.11, 0.55, 2.2); mv.xy += position.xy * aSize * s * uK * ((uOrtho || -mv.z < uFar) ? 1. : 0.); if(!uOrtho) mv.z += 0.05; vUv = aUv.xy + (position.xy+0.5)*aUv.zw; gl_Position = projectionMatrix * mv; }`;
+void main(){ vec4 mv = modelViewMatrix * vec4(aPos,1.); float s = uOrtho ? 1. : clamp(-mv.z*0.11, 0.24, 2.2); mv.xy += position.xy * aSize * s * uK * ((uOrtho || -mv.z < uFar) ? 1. : 0.); if(!uOrtho) mv.z += 0.05; vUv = aUv.xy + (position.xy+0.5)*aUv.zw; gl_Position = projectionMatrix * mv; }`;
 const FS = `uniform sampler2D uMap; varying vec2 vUv; void main(){ vec4 c = texture2D(uMap, vUv); if(c.a<0.02) discard; gl_FragColor = c; }`;
 export class Labels {
   /* far: v 3D sa menovky vzdialenejšie ako toľko metrov neukážu */

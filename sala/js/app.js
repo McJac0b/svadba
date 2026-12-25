@@ -41,7 +41,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) store
 export function sync({ content = true } = {}) {
   for (const id of [...A.sel]) if (!store.item(id)) A.sel.delete(id);
   const other = A.compare && A.p.variants.find(v => v.id === A.compare && v.id !== A.v.id); if (!other) A.compare = null;
-  const V = A.view; if (V.split !== !!other) { V.split = !!other; V.resize(); V.frame(A.p.room.corners, "3d"); }
+  const V = A.view; if (V.split !== !!other) { V.split = !!other; document.body.classList.toggle("split", V.split); V.resize(); V.frame(A.p.room.corners, "3d"); }
   V.opts = { ceiling: A.p.settings.ceiling, autoWalls: A.p.settings.autoWalls };
   if (content) V.setContent(A.p, A.v, A.planner, other || null);
   A.seats = assignSeats(A.p, A.planner); A.rules = checkRules(A.p, A.planner); recheck();
@@ -49,7 +49,7 @@ export function sync({ content = true } = {}) {
   drawLabels(); drawTools(); renderAll(); ensureScan(A);
 }
 export function recheck() { A.problems = runChecks(A.p, A.all, A.planner, A.p.view === "room" && !A.p.scan.mesh ? null : A.grid); }
-export function renderAll() { renderTop(A); renderPanel(A); renderInspector(A); }
+export function renderAll() { renderTop(A); renderPanel(A); renderInspector(A); if (innerWidth <= 900 && !g?.moved) A.pads?.(); }
 store.on(i => { if (i.saved) return renderTop(A); if (i.same) return renderInspector(A); sync(); });
 
 function drawLabels() {
@@ -90,7 +90,7 @@ export function drawTools(guides = []) {
   }
   V.drawTool(d);
 }
-A.drawTools = drawTools; A.sync = sync; A.renderAll = renderAll;
+A.recheckAll = recheck; A.drawTools = drawTools; A.sync = sync; A.renderAll = renderAll;
 
 /* ---------- výber a úpravy ---------- */
 export function select(ids, add) { if (!add) A.sel.clear(); for (const i of [].concat(ids || [])) if (add && A.sel.has(i)) A.sel.delete(i); else A.sel.add(i); drawTools(); renderAll(); }
@@ -276,12 +276,14 @@ async function start() {
   loadPlanner(); A.assets = new Assets(files, () => { A.view.r.shadowMap.needsUpdate = true; A.view.invalidate(3); });
   try { A.view = new View($("scene"), A.assets); } catch (e) { $("scene").innerHTML = `<div class="s-fatal"><h2>3D sa nedá zobraziť</h2><p>${esc(e.message)}</p></div>`; return; }
   const V = A.view; A.buildObstacles = () => buildObstacles(A); document.body.dataset.mode = "3d"; V.onLost = () => say("3D sa zastavilo", "Grafická karta prerušila vykresľovanie. Projekt je uložený, obnovte stránku.");
-  A.pads = () => { const l = innerWidth <= 900 ? 0 : V.mode !== "walk" ? 374 : document.body.classList.contains("panel-open") ? 374 : 88; V.pad = { l, r: 0 }; V.shift(); V.invalidate(); }; A.pads(); window.addEventListener("resize", A.pads);
+  A.pads = () => { const l = innerWidth <= 900 ? 0 : V.mode !== "walk" ? 374 : document.body.classList.contains("panel-open") ? 374 : 88; const ins = $("inspect"), b = innerWidth > 900 ? 0 : V.mode === "walk" ? 0 : ins.hidden || document.body.classList.contains("panel-open") ? 58 : 66 + ins.offsetHeight; if (V.pad?.l === l && V.pad.b === b) return; V.pad = { l, r: 0, b }; V.shift(); V.invalidate(); }; A.pads(); window.addEventListener("resize", A.pads);
   if (store.isNew && DEMO) { const { autoLayout } = await import("./autolayout.js"); const r = autoLayout(A.p, A.planner, { guests: 100, seats: 8, shape: "round", head: true, dance: true, dj: true, bar: true, buffet: true, candy: true }); A.p.items = r.items; store.last = JSON.stringify(A.p); store.save(); }
   $("scene").addEventListener("pointerdown", down, true); window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up); for (const t of ["pointerdown", "pointermove", "pointerup", "pointercancel"]) window.addEventListener(t, walkPointer);
   window.addEventListener("keydown", onKey); window.addEventListener("keyup", e => keys.delete(e.key.toLowerCase())); window.addEventListener("blur", () => keys.clear()); V.el.addEventListener("contextmenu", e => e.preventDefault()); V.onFrame = walkFrame;
   document.addEventListener("click", e => { const b = e.target.closest("[data-act]"); if (b && !b.disabled) { if (b.dataset.act === "toolCancel") return setTool(null); if (b.dataset.act === "toolDone") return A.tool?.done?.(); panelAction(A, b.dataset.act, b.dataset, b, e); } });
   document.addEventListener("change", e => { const b = e.target.closest("[data-set]"); if (b) panelChange(A, b.dataset.set, b, b.dataset); }); document.addEventListener("input", e => { const b = e.target.closest("[data-live]"); if (b) panelChange(A, b.dataset.live, b, b.dataset, true); });
+  const pad = $("pad"), knob = pad.firstElementChild; let pid = null; const padMove = e => { const b = pad.getBoundingClientRect(), R = b.width / 2, x = (e.clientX - b.left - R) / R, y = (e.clientY - b.top - R) / R, l = Math.max(1, Math.hypot(x, y)); A.pad = { x: x / l, y: -y / l }; knob.style.transform = `translate(${x / l * R * 0.6}px,${y / l * R * 0.6}px)`; }, padEnd = e => { if (e.pointerId === pid) { pid = null; A.pad = { x: 0, y: 0 }; knob.style.transform = ""; } };
+  pad.addEventListener("pointerdown", e => { pid = e.pointerId; pad.setPointerCapture(pid); padMove(e); }); pad.addEventListener("pointermove", e => { if (e.pointerId === pid) padMove(e); }); for (const k of ["pointerup", "pointercancel"]) pad.addEventListener(k, padEnd);
   V.frame(A.p.room.corners); sync(); if (innerWidth <= 900) document.body.classList.remove("panel-open"); document.fonts?.ready.then(() => drawLabels());
   if (store.loadError) say("Projekt sa nedal načítať", `${store.loadError} Pôvodné dáta som odložil a začínate s prázdnou sálou.`);
   files.prune(store.files()).catch(() => { }); busy(null); document.body.classList.add("ready"); A.ready = true;

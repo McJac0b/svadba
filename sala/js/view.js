@@ -10,8 +10,8 @@ import { polyBounds, circle, pointInPoly } from "./geom.js";
 
 const LIGHT = {
   day:     { env: 0.55, hemi: 1.15, sky: "#ffffff", gnd: "#d9c9b8", sun: 2.1, sunC: "#fff3e0", dir: [6, 11, -9], pts: 0, bg: "#eee7e9", tint: "#ffffff", win: "#e6f1f8" },
-  evening: { env: 0.2, hemi: 0.35, sky: "#ffe2bd", gnd: "#5b4a4a", sun: 0.75, sunC: "#ffd6a3", dir: [2, 12, 3], pts: 22, ptC: "#ffcf94", hang: true, bg: "#2b252c", tint: "#b99a80", win: "#27324a" },
-  candles: { env: 0.06, hemi: 0.13, sky: "#ffcf9a", gnd: "#3c2c2a", sun: 0.12, sunC: "#aab4d8", dir: [5, 11, -7], pts: 7, ptC: "#ff9d4d", bg: "#1a1518", tint: "#5f4a3e", win: "#141a2c" },
+  evening: { env: 0.2, hemi: 0.35, sky: "#ffe2bd", gnd: "#5b4a4a", sun: 0.75, sunC: "#ffe0bb", dir: [2, 12, 3], pts: 17, ptC: "#ffdcb0", hang: true, bg: "#2b252c", tint: "#b99a80", win: "#27324a" },
+  candles: { env: 0.1, hemi: 0.28, sky: "#ffd9b0", gnd: "#4a3632", sun: 0.12, sunC: "#aab4d8", dir: [5, 11, -7], pts: 7, ptC: "#ffb877", hang: true, low: 1.9, bg: "#1a1518", tint: "#6b5446", win: "#141a2c" },
   party:   { env: 0.07, hemi: 0.2, sky: "#8f86d8", gnd: "#2a2030", sun: 0.1, sunC: "#8898ff", dir: [2, 12, 3], pts: 3, ptC: "#ffb070", spots: 160, bg: "#141119", tint: "#4a4058", win: "#0f1322" }
 };
 const PARTY = ["#ff3f8e", "#3f8cff", "#a24bff", "#ffb13f"];
@@ -42,17 +42,17 @@ export class View {
   invalidate(n) { this.dirty = Math.max(this.dirty, n || (this.what === "splat" ? 4 : 1)); }
   resize() { const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight); this.size = { w, h }; this.r.setSize(w, h, false); this.aspect(w / h); this.invalidate(); }
   /* panel zakrýva kus scény, preto sa stred obrazu posunie do voľnej časti */
-  shift() { const { w, h } = this.size, p = this.pad, dx = p && !this.split && !this.film && !this.noPad ? (p.l - p.r) / 2 : 0; for (const c of [this.p3, this.walk]) dx ? c.setViewOffset(w, h, -dx, 0, w, h) : c.clearViewOffset(); }
+  shift() { const { w, h } = this.size, p = this.pad, on = p && !this.split && !this.film && !this.noPad, dx = on ? (p.l - p.r) / 2 : 0, dy = on ? ((p.b || 0) - (p.t || 0)) / 2 : 0; for (const c of [this.p3, this.walk, this.top]) { const x = c === this.top ? 0 : dx, y = c === this.walk ? 0 : dy; x || y ? c.setViewOffset(w, h, -x, y, w, h) : c.clearViewOffset(); } }
   aspect(a) { if (this.split) a /= 2; for (const c of [this.p3, this.walk]) { c.aspect = a; c.updateProjectionMatrix(); } this.shift(); const H = this.topH || 8; Object.assign(this.top, { top: H, bottom: -H, left: -H * a, right: H * a }); this.top.updateProjectionMatrix(); }
   syncControls() { this.c3.enabled = this.mode === "3d"; this.cT.enabled = this.mode === "top"; }
   setMode(m) { this.mode = m; this.syncControls(); this.invalidate(2); }
   /* celá sála do záberu */
   frame(corners, which = "both") {
-    const b = polyBounds(corners), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, w = b.x1 - b.x0, d = b.z1 - b.z0, a = this.size.w / this.size.h / (this.split ? 2 : 1), pad = this.pad || { l: 0, r: 0 }, us = Math.max(0.4, 1 - (pad.l + pad.r) / this.size.w);
-    if (which !== "3d") { this.topH = Math.max(d / 2 + 0.8, (w / 2 + 0.8) / (a * us)); this.top.zoom = 1; const off = (pad.r - pad.l) / 2 / this.size.w * this.topH * a * 2; this.cT.target.set(cx + off, 0, cz); this.top.position.set(cx + off, 100, cz); this.aspect(this.size.w / this.size.h); }
+    const b = polyBounds(corners), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, w = b.x1 - b.x0, d = b.z1 - b.z0, a = this.size.w / this.size.h / (this.split ? 2 : 1), pad = this.pad || { l: 0, r: 0 }, us = Math.max(0.4, 1 - (pad.l + pad.r) / this.size.w), uh = Math.max(0.4, 1 - ((pad.b || 0) + (pad.t || 0)) / this.size.h), tall = a * us < 0.9 && w > d;
+    if (which !== "3d") { this.topH = Math.max((d / 2 + 0.8) / uh, (w / 2 + 0.8) / (a * us)); this.top.zoom = 1; const off = (pad.r - pad.l) / 2 / this.size.w * this.topH * a * 2; this.cT.target.set(cx + off, 0, cz); this.top.position.set(cx + off, 100, cz); this.aspect(this.size.w / this.size.h); }
     if (which !== "top") { // odstup, pri ktorom sa všetky rohy zmestia do voľnej časti obrazu
-      this.shift(); const H = Math.min(1.6, this.p?.room.height || 1.6), dir = new THREE.Vector3(0.12, 0.86, 1).normalize(), t = this.c3.target.set(cx, 0.4, cz), ty = Math.tan(this.p3.fov * Math.PI / 360), tx = ty * a * us, f = dir.clone().negate(), r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize(), u = new THREE.Vector3().crossVectors(r, f); let D = 3;
-      for (const c of corners) for (const y of [0, H]) { const q = new THREE.Vector3(c[0], y, c[1]).sub(t), z = q.dot(f); D = Math.max(D, Math.abs(q.dot(r)) / (tx * 0.96) - z, Math.abs(q.dot(u)) / (ty * 0.86) - z); }
+      this.shift(); const H = Math.min(1.6, this.p?.room.height || 1.6), dir = (tall ? new THREE.Vector3(1, 1.1, 0.12) : new THREE.Vector3(0.12, 0.86, 1)).normalize(), t = this.c3.target.set(cx, 0.4, cz), ty = Math.tan(this.p3.fov * Math.PI / 360), tx = ty * a * us, f = dir.clone().negate(), r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize(), u = new THREE.Vector3().crossVectors(r, f); let D = 3;
+      for (const c of corners) for (const y of [0, H]) { const q = new THREE.Vector3(c[0], y, c[1]).sub(t), z = q.dot(f); D = Math.max(D, Math.abs(q.dot(r)) / (tx * 0.96) - z, Math.abs(q.dot(u)) / (ty * uh * 0.86) - z); }
       this.p3.position.copy(t).addScaledVector(dir, D); this.c3.update();
     }
     this.invalidate(2);
@@ -69,7 +69,7 @@ export class View {
     this.scene.environmentIntensity = L.env; this.hemi.intensity = L.hemi; this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.gnd); this.sun.intensity = L.sun; this.sun.color.set(L.sunC); this.sun.position.set(cx + L.dir[0], L.dir[1], cz + L.dir[2]); this.sun.target.position.set(cx, 0, cz);
     const s = this.sun.shadow.camera; if (s.right !== R) { Object.assign(s, { left: -R, right: R, top: R, bottom: -R, near: 0.5, far: 60 }); s.updateProjectionMatrix(); }
     // teplé svetlá: večer pod stropom, pri sviečkach nad stolmi
-    const tabs = this.p.items.filter(i => i.type === "round" || i.type === "rect" || i.type === "head"), at = []; if (L.hang || !tabs.length) for (let i = 0; i < 6; i++) at.push([b.x0 + (b.x1 - b.x0) * (0.2 + 0.3 * (i % 3)), H - 0.7, b.z0 + (b.z1 - b.z0) * (i < 3 ? 0.27 : 0.73)]); else for (let i = 0; i < 6; i++) { const t = tabs[Math.floor(i * tabs.length / 6)]; at.push([t.x, 1.35, t.z]); }
+    const tabs = this.p.items.filter(i => i.type === "round" || i.type === "rect" || i.type === "head"), at = []; if (L.hang || !tabs.length) for (let i = 0; i < 6; i++) at.push([b.x0 + (b.x1 - b.x0) * (0.2 + 0.3 * (i % 3)), L.low || H - 0.7, b.z0 + (b.z1 - b.z0) * (i < 3 ? 0.27 : 0.73)]); else for (let i = 0; i < 6; i++) { const t = tabs[Math.floor(i * tabs.length / 6)]; at.push([t.x, 1.35, t.z]); }
     this.pts.forEach((l, i) => { l.intensity = L.pts; if (L.pts) { l.color.set(L.ptC); l.position.set(...at[i]); } l.distance = L.hang ? 16 : 11; });
     this.dance = this.p.items.find(i => i.type === "dance") || { x: cx, z: cz, w: 6 }; this.spots.forEach((l, i) => { l.intensity = L.spots || 0; l.position.set(cx + (i % 2 ? 1 : -1) * (b.x1 - b.x0) * 0.22, H - 0.15, cz + (i < 2 ? 1 : -1) * (b.z1 - b.z0) * 0.22); });
     this.bg = new THREE.Color(L.bg); this.scan.setTint(new THREE.Color(L.tint)); this.room.glass?.color.set(L.win); this.party = !!L.spots; this.anim = this.party && !this.still;

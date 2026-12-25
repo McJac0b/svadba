@@ -7,7 +7,7 @@
 const http = require("node:http"), fs = require("node:fs"), path = require("node:path"), os = require("node:os");
 const { chromium } = require("playwright");
 const ROOT = path.resolve(__dirname, "../.."), SHOTS = process.env.SHOTS, TMP = fs.mkdtempSync(path.join(os.tmpdir(), "sala-e2e-"));
-const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".glb": "model/gltf-binary" };
+const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/json", ".png": "image/png", ".glb": "model/gltf-binary" };
 const server = http.createServer((q, r) => { const f = path.join(ROOT, decodeURIComponent(new URL(q.url, "http://x").pathname).replace(/\/$/, "/index.html")); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r); });
 let ok = 0, bad = 0, browser, BASE, cur = "";
 const is = (c, name, extra = "") => { if (c) ok++; else { bad++; console.log(`  ✗ [${cur}] ${name} ${typeof extra === "string" ? extra : JSON.stringify(extra)}`); } return c; };
@@ -16,7 +16,7 @@ const near = (a, b, t, name) => is(Math.abs(a - b) <= t, name, `je ${a}, čakal 
 async function open({ url = "sala.html?ukazka", vp = { width: 1440, height: 860 }, state, unlock = true, ctx = {}, ready = true, fail = [] } = {}) {
   const c = await browser.newContext({ viewport: vp, acceptDownloads: true, ...ctx }), out = { foreign: [], own: [], errors: [] };
   await c.route(u => !u.href.startsWith(BASE), r => { out.foreign.push(r.request().url()); return r.abort(); });
-  await c.addInitScript(([s, u]) => { if (s && !localStorage.getItem("svadba-planovac-v1")) localStorage.setItem("svadba-planovac-v1", s); if (u) localStorage.setItem("svadba-odomknute", u); }, [state ? JSON.stringify(state) : null, unlock && state ? JSON.stringify({ cfg: "https://priklad.invalid", nameA: "Eva", nameB: "Adam" }) : null]);
+  await c.addInitScript(([s, u]) => { if (s && !localStorage.getItem("svadba-planovac-v1")) localStorage.setItem("svadba-planovac-v1", s); if (u && !localStorage.getItem("svadba-odomknute")) localStorage.setItem("svadba-odomknute", u); }, [state ? JSON.stringify(state) : null, unlock && state ? JSON.stringify({ cfg: "https://priklad.invalid", nameA: "Eva", nameB: "Adam" }) : null]);
   const p = await c.newPage(); p.setDefaultTimeout(8000);
   c.on("request", r => { if (r.url().startsWith(BASE)) out.own.push(r.url().slice(BASE.length)); });
   p.on("pageerror", e => out.errors.push(e.message)); p.on("console", m => { if (m.type() === "error" && !/ERR_FAILED|ERR_INTERNET/.test(m.text()) && !fail.some(f => f.test(m.text()))) out.errors.push(m.text().slice(0, 300)); });
@@ -35,7 +35,8 @@ async function open({ url = "sala.html?ukazka", vp = { width: 1440, height: 860 
   return out;
 }
 const G = {};
-const lib = () => ({ open, is, near, TMP, ROOT, BASE, fs, path });
+const serverOff = () => new Promise(r => { server.close(r); server.closeAllConnections(); }), serverOn = () => new Promise(r => server.listen(Number(new URL(BASE).port), "127.0.0.1", r));
+const lib = () => ({ open, is, near, TMP, ROOT, BASE, fs, path, serverOff, serverOn });
 
 /* ---------- fáza 1: základ ---------- */
 G.zaklad = async () => {
@@ -62,7 +63,7 @@ G.zaklad = async () => {
   const l = await open({ url: "sala.html", state, unlock: false }); is(await l.S(() => !SALA.planner.ok && !SALA.planner.people.length && !document.body.textContent.includes("Barbora")), "zamknutý plánovač neukáže hostí"); await l.shot("03-zamknute"); await l.done();
 };
 
-require("./e2e-dalsie.cjs")(G, lib);
+require("./e2e-dalsie.cjs")(G, lib); require("./e2e-stare.cjs")(G, lib);
 (async () => {
   await new Promise(r => server.listen(0, "127.0.0.1", r)); BASE = `http://127.0.0.1:${server.address().port}/`;
   browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] }); if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
