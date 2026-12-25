@@ -15,4 +15,4 @@ Zadanie: `SVADBA_3D.md`. Vetva: `claude/focused-heisenberg-uaxhzu`.
 
 ## Blokované
 
-- **Push na GitHub:** server vracia 403, Claude nemá do repozitára `McJac0b/svadba` právo zápisu (čítanie funguje). Treba ho povoliť na https://claude.ai/connect-github. Commity sú zatiaľ len lokálne vo vetve, záloha je poslaná ako súbor `3d-sala.bundle`.
+Nič. Na overenie u vás čaká skutočný sken, Safari a iPhone a plynulosť na skutočnej grafickej karte (postup v `REPORT.md`).

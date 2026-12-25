@@ -2,19 +2,13 @@
 
 Vetva `claude/focused-heisenberg-uaxhzu`. Do `main` nešlo nič, živá databáza ostala nedotknutá.
 
-## Najprv: vetva nie je na GitHube
-
-Push vracal **403**: Claude má do repozitára `McJac0b/svadba` len čítanie. Práca je preto v lokálnych commitoch a v súbore **`3d-sala.bundle`**, ktorý ste dostali v konverzácii.
-
-Buď povoľte zápis na https://claude.ai/connect-github a napíšte mi „pushni to“, alebo vetvu načítajte zo súboru:
-
-```bash
-git fetch ~/Downloads/3d-sala.bundle claude/focused-heisenberg-uaxhzu:claude/focused-heisenberg-uaxhzu
-```
-
 ## Ako si to vyskúšať
 
 V priečinku repozitára:
+
+```bash
+git fetch origin claude/focused-heisenberg-uaxhzu
+```
 
 ```bash
 git switch claude/focused-heisenberg-uaxhzu
