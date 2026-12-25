@@ -274,3 +274,6 @@ html[data-host=claude] .s-top>a.btn{display:none}
 @media (max-width:900px){.f-grid{grid-template-columns:minmax(0,1fr);gap:14px}.f-in{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}.f-form .f-go{position:sticky;bottom:10px;z-index:3}.s-top .ai-only span{display:none}.f-form .input,.f-left .input{font-size:16px}}
 @media (max-width:560px){.h-two{grid-template-columns:minmax(0,1fr);gap:10px}.h-drop{padding:18px 12px}.h-drop b{font-size:19px}.f-top{display:block}.f-top .btn{width:100%}.f-top p{margin-top:8px}}
 @media (prefers-reduced-motion:reduce){.f-wait i{animation-duration:3s}}
+
+.s-spol{margin-left:4px;padding:2px 9px;min-height:26px;font-size:12px}.s-spol[data-s=ok]{color:var(--sage);border-color:var(--sage)}.s-spol[data-s=offline],.s-spol[data-s=gone]{color:var(--crit)}
+.h-spol{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--paper);border:1px solid var(--line-strong);border-radius:12px;padding:14px 18px;margin-top:20px;text-align:left}

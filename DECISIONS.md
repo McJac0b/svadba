@@ -48,3 +48,6 @@
 33. **Rozpoznanie fotky, slovné úpravy a predmety cez Claude fungujú len na stránke v Claude** a len po kliknutí. Vtedy sa fotka alebo rozloženie odošle Claude na účet používateľa. Mená hostí sa neposielajú. Na bežnom webe tieto tlačidlá nie sú a nič sa neodosiela.
 34. **Odpoveď od Claude sa berie ako nedôveryhodný vstup**: prejde rovnakou kontrolou ako súbor projektu, neznáme príkazy sa zahodia a celá úprava je jeden krok späť.
 35. **Stránka v Claude je kópia, ktorú pripraví `tools/claude-stranka.mjs`.** Má vlastné úložisko a s plánovačom na webe ani so Supabase nie je prepojená. Hostia sa prenášajú súborom zálohy, z ktorého si nechá len mená, účasť a stoly.
+36. **Spoločná je vždy jedna scéna a zdieľa sa až po kliknutí na „Zdieľať“.** Nič sa neodošle samo a ostatné scény ostávajú v prehliadači. Druhé zariadenie ju otvorí ako novú scénu, takže sa nič neprepíše.
+37. **Súbeh úprav:** zmeny rôznych predmetov sa spoja. Pri tom istom predmete platí neskoršia zmena a používateľ dostane správu. Steny, dvere a okná sa berú vždy ako celok.
+38. **Skeny, fotky stien a nastavenia zobrazenia sa neposielajú**, v spoločnom riadku nie sú ani mená.
