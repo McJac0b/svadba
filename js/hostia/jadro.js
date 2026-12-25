@@ -1,0 +1,159 @@
+/* Svadba pre hostí: pravidlá. Tento súbor beží na serveri (tools/hostia-funkcia.mjs ho vloží do supabase/functions/hostia/index.ts)
+   aj v ukážke hostia.html?ukazka, kde server nahrádza js/hostia/ukazka.js. Čo hosť smie dostať, sa rozhoduje iba tu. */
+
+export const ULOHY = ["Odfoť niekoho, kto plače od smiechu.", "Odfoť najelegantnejšie topánky na parkete.", "Odfoť pár, ktorý je spolu dlhšie než mladomanželia. Oveľa dlhšie.", "Odfoť niekoho, kto si myslí, že ho nikto nevidí tancovať.", "Odfoť tri generácie na jednom zábere.", "Odfoť najlepší svadobný účes večera.", "Odfoť prípitok presne vo chvíli, keď si štrngnete.", "Odfoť človeka, ktorého si dnes videl prvýkrát.", "Odfoť ruky, ktoré rozprávajú celý príbeh.", "Odfoť najväčší kúsok torty na jednom tanieri.", "Odfoť niekoho pri veľmi vážnom rozhovore o ničom.", "Odfoť mladomanželov tak, aby o tom nevedeli.", "Odfoť svoj stôl z pohľadu solničky.", "Odfoť niekoho, kto práve spieva z plných pľúc.", "Odfoť detail, ktorý si dnes všimol len ty.", "Odfoť najlepšie skrytého hosťa.", "Odfoť objatie, ktoré trvá aspoň tri sekundy.", "Odfoť prázdny tanier a jeho hrdého majiteľa.", "Odfoť dvoch ľudí s rovnakou farbou oblečenia.", "Odfoť odraz: v okne, lyžičke alebo pohári.", "Odfoť niekoho, ako učí druhého tancovať.", "Odfoť kravatu tam, kde kravata nemá čo robiť.", "Odfoť najmladšieho hosťa v plnom nasadení.", "Odfoť človeka, ktorý je tu dnes určite najviac hladný.", "Odfoť, ako vyzerá láska. Bez mladomanželov."].map((t, i) => ({ id: `u${i + 1}`, t }));
+export const OTAZKY = [["Kde sme sa prvýkrát stretli?", ["Na oslave u kamarátov", "V škole", "Vo vlaku", "V práci"], 0], ["Kto prvý povedal „ľúbim ťa“?", ["Ona", "On", "Obaja naraz", "Dodnes sa o tom hádame"], 3], ["Čo varíme najčastejšie?", ["Cestoviny", "Rezne", "Rizoto", "Objednávame"], 0], ["Kto z nás vždy hľadá kľúče?", ["Ona", "On", "Obaja, ale každý iné", "Kľúče hľadajú nás"], 1], ["Kam sme išli na prvú spoločnú dovolenku?", ["Do Tatier", "K moru", "Do Prahy", "K babke"], 0], ["Čo vie ona lepšie než on?", ["Parkovať", "Priznať chybu", "Vstávať", "Všetko uvedené"], 3], ["Aký film sme spolu nikdy nedopozerali?", ["Pána prsteňov", "Titanic", "Perinbabu", "Zaspíme pri každom"], 3], ["Kto z nás viac chrápe?", ["On", "Ona", "Obaja tvrdia, že nikto", "Sused"], 2], ["Čo by sme zachránili z horiaceho bytu ako prvé?", ["Kávovar", "Fotky", "Počítač", "Jeden druhého"], 3], ["Ako prebehla žiadosť o ruku?", ["Na kopci, v daždi", "V reštaurácii", "Doma v teplákoch", "Písomne a s prílohou"], 0]].map(([q, a, ok], i) => ({ id: `q${i + 1}`, q, a, ok }));
+export const PREDVOLENE = { v: 1, skuska: false, odhalenie: "", kluce: { vstup: "", stena: "", starejsi: "" }, foto: { pocet: 15, uloh: 5, ulohy: ULOHY }, kviz: OTAZKY,
+  info: { menu: "", odvoz: "", ubytovanie: "", wifi: "" }, program: { skryte: [] }, pesnicky: 3 };
+
+/* ---------- pomocné ---------- */
+const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {}, arr = v => Array.isArray(v) ? v : [], str = (v, n = 200) => String(v ?? "").trim().slice(0, n), int = (v, d, a, b) => { const n = Math.round(Number(v)); return Number.isFinite(n) && v !== "" && v != null ? Math.min(b, Math.max(a, n)) : d; };
+const KEY = /^[A-Za-z0-9_-]{16,64}$/, UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const norm = s => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+export const nahodny = (n = 18) => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(n)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const sha = async s => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, "0")).join("");
+/* malé stále číslo z textu; rovnaký hosť dostane vždy rovnaké úlohy */
+const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return (h ^ h >>> 16) >>> 0; };
+export const ulohyPre = (cfg, osoba) => cfg.foto.ulohy.map(u => [hash(`${osoba}|${u.id}`), u]).sort((a, b) => a[0] - b[0]).slice(0, cfg.foto.uloh).map(x => x[1]);
+
+export function cleanConfig(c) {
+  c = obj(c); const f = obj(c.foto), k = obj(c.kluce), i = obj(c.info), ids = new Set(), id = (v, p) => { let x = typeof v === "string" && /^[\w-]{1,40}$/.test(v) ? v : ""; while (!x || ids.has(x)) x = p + nahodny(6); ids.add(x); return x; };
+  const kv = Array.isArray(c.kviz) ? c.kviz : OTAZKY;
+  return { v: 1, skuska: c.skuska === true, odhalenie: /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(c.odhalenie) ? c.odhalenie : "", kluce: Object.fromEntries(["vstup", "stena", "starejsi"].map(x => [x, KEY.test(k[x]) ? k[x] : ""])),
+    foto: { pocet: int(f.pocet, 15, 1, 100), uloh: int(f.uloh, 5, 0, 25), ulohy: (Array.isArray(f.ulohy) ? f.ulohy : ULOHY).map(u => ({ id: id(obj(u).id, "u"), t: str(obj(u).t, 160) })).filter(u => u.t).slice(0, 100) },
+    kviz: kv.map(q => ({ id: id(obj(q).id, "q"), q: str(obj(q).q, 200), a: [0, 1, 2, 3].map(n => str(arr(obj(q).a)[n], 100)), ok: int(obj(q).ok, 0, 0, 3) })).filter(q => q.q && q.a.every(Boolean)).slice(0, 30),
+    info: { menu: str(i.menu, 3000), odvoz: str(i.odvoz, 2000), ubytovanie: str(i.ubytovanie, 2000), wifi: str(i.wifi, 200) }, program: { skryte: arr(obj(c.program).skryte).filter(x => typeof x === "string").slice(0, 200) }, pesnicky: int(c.pesnicky, 3, 0, 20) };
+}
+
+/* ---------- hostia z plánovača (rovnaké pravidlá mien a účasti ako js/app.js) ---------- */
+const TYPY_MIEST = { round: 8, rect: 8, head: 8, oval: 8, square: 8, cocktail: 0, kids: 6 };
+export function ludia(main) {
+  const s = obj(main), stoly = arr(s.seatTables).filter(t => t && typeof t.id === "string").map(t => ({ id: t.id, nazov: str(t.name || "Stôl", 60), miest: int(t.seats, 8, 1, 60) })), ids = new Set(stoly.map(t => t.id)), out = [];
+  for (const g of arr(s.guests)) { if (!g || !Array.isArray(g.people)) continue; let d = 0, k = 0;
+    g.people.forEach(p => { const n = p.kid ? ++k : ++d; if ((p.rsvp || g.rsvp || "neodoslane") === "nepride") return; const sam = g.people.length === 1, meno = str(p.name, 60) || (sam ? str(g.name, 60) : "") || `${str(g.name, 40)} – ${p.kid ? "dieťa" : "hosť"} ${n}`; out.push({ id: `${g.id}:${p.id}`, meno, pozvanka: str(g.name, 60), inv: g.id, vecer: !!g.evening, stol: ids.has(p.seat) ? p.seat : "", hladaj: norm(`${p.name || ""} ${g.name || ""}`).split(" ") }); }); }
+  return { stoly, osoby: out };
+}
+/* meno vo výsledkoch hľadania: pri jednoslovnom mene pomôže názov pozvánky */
+const menoH = o => o.meno.includes(" ") || !o.pozvanka || o.pozvanka === o.meno ? o.meno : `${o.meno} (${o.pozvanka})`;
+/* od 3 písmen; každé slovo musí byť začiatkom mena. Pri priveľa zhodách sa nevráti nikto, treba spresniť. */
+export function hladaj(osoby, q, max = 5) { const w = norm(q).split(" ").filter(Boolean); if (w.join("").length < 3) return { malo: true, osoby: [] }; const L = osoby.filter(o => w.every(x => o.hladaj.some(h => h.startsWith(x)))); return L.length > max ? { vela: true, osoby: [] } : { osoby: L }; }
+
+/* ---------- plán sály ---------- */
+const N = (v, d, a = -500, b = 500) => typeof v === "number" && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d, r2 = v => Math.round(v * 100) / 100, COL = (v, d) => /^#[0-9a-f]{6}$/i.test(v) ? v : d;
+/* kým nie je zdieľaná 3D sála: stoly v radoch, aby mapa aj tak pomohla */
+export function nahradnyPlan(stoly) {
+  const n = Math.max(1, stoly.length), c = Math.ceil(Math.sqrt(n * 1.5)), rows = Math.ceil(n / c), W = Math.max(10, c * 3.6 + 2.4), D = Math.max(9, rows * 3.6 + 4.4), x = W / 2, z = D / 2;
+  return { orientacny: true, room: { height: 3.6, corners: [[-x, -z], [x, -z], [x, z], [-x, z]], wall: "#f3ece4", floor: "wood", openings: [{ kind: "door", wall: 2, at: W / 2, w: 1.8, h: 2.2, y: 0 }, ...[0.2, 0.4, 0.6, 0.8].map(k => ({ kind: "window", wall: 0, at: W * k, w: 1.5, h: 1.8, y: 0.9 }))] },
+    items: stoly.map((t, i) => { const r = Math.floor(i / c), m = Math.min(c, n - r * c), d = Math.min(2.4, Math.max(1.5, t.miest * 0.2)); return { type: "round", ref: t.id, x: r2((i % c - (m - 1) / 2) * 3.6), z: r2(-z + 2.2 + r * 3.6), rot: 0, w: d, d, h: 0.75, seats: t.miest }; }), farby: {} };
+}
+export function planSaly(sala, stoly) {
+  const s = obj(sala), R = obj(s.room), C = arr(R.corners).filter(p => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === "number")); if (C.length < 3 || !arr(s.items).some(i => i?.ref && stoly.some(t => t.id === i.ref))) return nahradnyPlan(stoly);
+  const v = arr(s.variants).find(x => x?.id === s.active) || obj(arr(s.variants)[0]), pal = obj(v.palette), miest = new Map(stoly.map(t => [t.id, t]));
+  const item = i => ({ type: str(i.type, 20), x: r2(N(i.x, 0)), z: r2(N(i.z, 0)), rot: r2(N(i.rot, 0)), w: r2(N(i.w, 1, 0, 100)), d: r2(N(i.d, 1, 0, 100)), h: r2(N(i.h, 0.8, 0, 12)), ...(miest.has(i.ref) ? { ref: i.ref } : {}), ...(i.seats != null || miest.has(i.ref) || i.type in TYPY_MIEST ? { seats: int(i.seats ?? miest.get(i.ref)?.miest ?? TYPY_MIEST[i.type], 0, 0, 40) } : {}), ...(i.ends ? { ends: true } : {}) });
+  return { orientacny: false, room: { height: N(R.height, 3.6, 2, 20), corners: C.slice(0, 60).map(p => p.map(q => r2(N(q, 0)))), wall: COL(R.wall, "#f3ece4"), floor: str(R.floor, 12), open: R.open === true, openings: arr(R.openings).slice(0, 60).map(o => ({ kind: o.kind === "window" ? "window" : "door", wall: int(o.wall, 0, 0, C.length - 1), at: r2(N(o.at, 1)), w: r2(N(o.w, 1)), h: r2(N(o.h, 2)), y: r2(N(o.y, 0)) })) },
+    items: arr(s.items).slice(0, 300).map(item), farby: Object.fromEntries(["cloth", "napkin", "chair", "flower1", "flower2", "green", "accent"].map(k => [k, COL(pal[k], "")]).filter(x => x[1])) };
+}
+/* miesta pri stole v rovnakom poradí ako sala/js/seating.js; mená len od tohto stola */
+export function miesto(data, me) {
+  const { stoly, osoby } = data.ludia, plan = data.plan, t = stoly.find(x => x.id === me.stol); if (!t) return { plan, stol: null };
+  const it = plan.items.find(i => i.ref === t.id), n = it?.seats ?? t.miest, seating = obj(obj(data.sala).seating), seats = Array(n).fill(null), rest = [];
+  for (const o of osoby.filter(o => o.stol === t.id)) { const s = seating[o.id]; if (s && s.t === t.id && Number.isInteger(s.i) && s.i >= 0 && s.i < n && !seats[s.i]) seats[s.i] = o; else rest.push(o); }
+  for (const o of rest) { const i = seats.indexOf(null); if (i < 0) seats.push(o); else seats[i] = o; }
+  return { plan, stol: { id: t.id, nazov: t.nazov, vMape: !!it }, ja: seats.indexOf(me) < n ? seats.indexOf(me) : -1, spolu: seats.map((o, i) => o && { i: i < n ? i : -1, m: o.meno, ...(o === me ? { ja: true } : {}) }).filter(Boolean) };
+}
+const cas = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ""); if (!m) return 99999; const v = m[1] * 60 + +m[2]; return v < 300 ? v + 1440 : v; };
+/* program bez poznámok a mien zodpovedných; prípravy pred obradom sú interné */
+export function program(main, cfg, vecer) {
+  const L = arr(obj(main).timeline).filter(h => h && h.title).sort((a, b) => cas(a.time) - cas(b.time)), o = L.findIndex(h => h.kind === "obrad"), od = vecer ? cas(obj(obj(main).settings).eveningTime) : -1, S = new Set(cfg.program.skryte);
+  return L.filter((h, i) => !S.has(h.id) && h.kind !== "priprava" && i >= o && (!vecer || od === 99999 || cas(h.time) >= od || cas(h.end) !== 99999 && cas(h.end) > od)).map(h => ({ od: str(h.time, 5), do: str(h.end, 5), t: str(h.title, 80), kde: str(h.place, 80), druh: str(h.kind, 12) || "ine" }));
+}
+
+/* ---------- kvíz ---------- */
+export const kvizStart = (kolo = 1) => ({ kolo, faza: "pred", i: -1, id: null });
+export function kvizVerejny(k, cfg, x = {}) {
+  k = { ...kvizStart(), ...obj(k) }; const q = k.i >= 0 && ["bezi", "vyhodnotene"].includes(k.faza) ? k.otazka : null;
+  return { kolo: k.kolo, faza: k.faza, i: k.i, n: cfg.kviz.length, hlasov: x.hlasov || 0, volba: x.volba ?? null, poradie: arr(x.poradie).map(p => ({ ...p, stol: x.nazvy?.get(p.stol) || "Stôl" })), ...(q ? { id: k.id, q: q.q, a: q.a, ...(k.faza === "vyhodnotene" ? { ok: q.ok } : {}) } : {}) };
+}
+export function kvizKrok(k, akcia, cfg) {
+  k = { ...kvizStart(), ...obj(k) };
+  if (akcia === "dalsia") { if (k.faza === "bezi") return null; const i = k.i + 1, q = cfg.kviz[i]; return q ? { kolo: k.kolo, faza: "bezi", i, id: q.id, otazka: q } : { ...k, faza: "koniec", id: null, otazka: null }; }
+  if (akcia === "vyhodnot") return k.faza === "bezi" ? { ...k, faza: "vyhodnotene" } : null;
+  if (akcia === "znova") return kvizStart(k.kolo + 1);
+  return null;
+}
+
+/* ---------- požiadavky ---------- */
+const E = (status, chyba, x = {}) => ({ status, body: { chyba, ...x } }), OK = body => ({ status: 200, body }), ms = t => t ? Date.parse(t) : null;
+const TYP = { "image/jpeg": "jpg", "image/webp": "webp", "audio/mp4": "m4a", "audio/webm": "webm", "audio/ogg": "ogg", "audio/mpeg": "mp3" };
+/* skutočný obsah súboru podľa prvých bajtov, nie podľa toho, čo tvrdí odosielateľ */
+export function druhSuboru(b) { const t = (i, s) => [...s].every((c, j) => b[i + j] === c.charCodeAt(0)); if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg"; if (t(0, "RIFF") && t(8, "WEBP")) return "image/webp"; if (t(4, "ftyp")) return "audio/mp4"; if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "audio/webm"; if (t(0, "OggS")) return "audio/ogg"; if (t(0, "ID3") || b[0] === 0xff && (b[1] & 0xe0) === 0xe0) return "audio/mpeg"; return ""; }
+export const LIMITY = { foto: 1500000, nahlad: 120000, hlas: 2500000, text: 2000, odkazov: 10, hlasSekund: 90 };
+
+export function vytvorApi(db) {
+  let cache = null;
+  async function data(v) { const key = JSON.stringify(v || {}); if (cache?.key !== key) { const r = await db.planner(), cfg = cleanConfig(r.hostia), L = ludia(r.main); cache = { key, main: obj(r.main), sala: r.sala, cfg, ludia: L, plan: planSaly(r.sala, L.stoly), byId: new Map(L.osoby.map(o => [o.id, o])), nazvy: new Map(L.stoly.map(t => [t.id, t.nazov])) }; } return cache; }
+  const par = d => { const s = obj(d.main.settings); return { a: str(s.nameA || "Ženích", 40), b: str(s.nameB || "Nevesta", 40), datum: str(s.date, 10), cas: str(s.time, 5), obrad: str(s.ceremony, 100), sala: str(s.venue, 100) }; };
+  const casy = k => { const c = k.casy; return { teraz: ms(c.teraz), svadba: ms(c.svadba), odhalenie: ms(c.odhalenie), kontrola: ms(c.kontrola), vyrocie: ms(c.vyrocie), skuska: !!c.skuska }; };
+  const odhalene = c => !!c.odhalenie && c.teraz >= c.odhalenie;
+  /* fotí sa od začiatku svadobného dňa do odhalenia; skôr len v skúšobnom režime. Oneskorené zábery sa prijmú ešte týždeň. */
+  const fotoFaza = c => !c.svadba && !c.skuska ? "pred" : odhalene(c) ? "po" : c.skuska || c.teraz >= c.svadba ? "ide" : "pred";
+  const stavPre = (d, k, me) => { const c = casy(k); return { ...c, foto: { faza: fotoFaza(c), pocet: d.cfg.foto.pocet, zostava: Math.max(0, d.cfg.foto.pocet - k.moje.foto), hotove: k.moje.ulohy }, odkazov: k.moje.odkazy, zabery: k.pocty.foto, odkazy: k.pocty.odkazy, odhalene: odhalene(c), kviz: kvizVerejny(k.stav.kviz, d.cfg, { ...k, nazvy: d.nazvy }), svetlo: k.stav.svetlo || null, ...(me ? { stol: me.stol } : {}) }; };
+  const balik = (d, k, me) => { const g = arr(d.main.guests).find(x => x.id === me.inv) || {}, p = arr(g.people).find(x => `${g.id}:${x.id}` === me.id) || {}, os = k.rel.druh === "osobny";
+    return { ja: { meno: me.meno, vecer: me.vecer, ...(os ? { menu: str(p.menu, 20), ubytovanie: !!g.lodging, noci: int(g.nights, 0, 0, 30), odvoz: !!g.transport } : {}) }, par: par(d), miesto: miesto(d, me), program: program(d.main, d.cfg, me.vecer), info: d.cfg.info, ulohy: ulohyPre(d.cfg, me.id), pesnicky: d.cfg.pesnicky, stav: stavPre(d, k, me) }; };
+  const zaciatok = async s => { const h = KEY.test(s || "") ? await sha(s) : "-", k = await db.kontext(h), d = await data(k.verzie); return { h, k, d, c: casy(k), me: k.rel?.osoba ? d.byId.get(k.rel.osoba) || null : null }; };
+  const ajPo = (z, ucel, urls) => ({ id: z.id, druh: z.druh, pre: z.pre, meno: ucel === "galeria" ? z.meno.split(" ")[0] : z.meno, stol: z.stol_nazov || "", uloha: z.uloha_text || "", obsah: z.obsah || "", trvanie: z.trvanie || 0, typ: z.typ || "", cas: ms(z.vznik), url: urls[z.subor] || "", nahlad: urls[z.nahlad] || urls[z.subor] || "", ...(ucel !== "galeria" ? { skryte: z.skryte } : {}) });
+  const sUrl = async (L, ucel) => { const urls = await db.adresy(L.flatMap(z => [z.subor, z.nahlad]).filter(Boolean)); return L.map(z => ajPo(z, ucel, urls)); };
+
+  /* ---------- hosť ---------- */
+  const HOST = {
+    /* osobný odkaz: ponúkne len ľudí z tejto pozvánky */
+    async pozvanka({ k }, x) { if (!KEY.test(k || "")) return E(404, "odkaz"); const { d } = await zaciatok(); const g = arr(d.main.guests).find(g => g?.rsvpToken && g.rsvpToken === k); if (!g) return await db.limit("odkaz", x.ip, 10, 200) ? E(404, "odkaz") : E(429, "limit");
+      return OK({ par: par(d), osoby: d.ludia.osoby.filter(o => o.inv === g.id).map((o, i) => ({ id: i, meno: o.meno })) }); },
+    /* spoločný QR: zariadenie dostane kľúč na hľadanie, nie zoznam hostí */
+    async vstup({ e }, x) { const { d } = await zaciatok(); if (!d.cfg.kluce.vstup || e !== d.cfg.kluce.vstup) return await db.limit("odkaz", x.ip, 10, 200) ? E(404, "odkaz") : E(429, "limit"); if (!await db.limit("vstup", x.ip, 60, 500)) return E(429, "limit"); const z = nahodny(24); await db.relacia({ id: await sha(z), druh: "vstup", pozvanka: null, osoba: null }); return OK({ par: par(d), z }); },
+    async hladaj({ z, q }, x) { const { h, k, d } = await zaciatok(z); if (!k.rel || k.rel.druh !== "vstup") return E(401, "relacia"); if (norm(q).replace(/ /g, "").length < 3) return OK({ malo: true, osoby: [] }); if (!await db.limit("hladaj", h, 10, 20) || !await db.limit("hladaj-siet", x.ip, 10, 1200)) return E(429, "limit");
+      const r = hladaj(d.ludia.osoby, str(q, 60)); return OK({ ...r, osoby: await Promise.all(r.osoby.map(async o => ({ id: (await sha(h + o.id)).slice(0, 24), meno: menoH(o) }))) }); },
+    async som({ k: kluc, z, id }, x) {
+      const { h, k, d } = await zaciatok(z); let me = null, druh = "vstup", inv = null;
+      if (kluc) { const g = KEY.test(kluc) && arr(d.main.guests).find(g => g?.rsvpToken === kluc); if (!g) return E(404, "odkaz"); me = d.ludia.osoby.filter(o => o.inv === g.id)[int(id, -1, -1, 99)]; druh = "osobny"; inv = g.id; }
+      else { if (!k.rel || k.rel.druh !== "vstup") return E(401, "relacia"); if (!await db.limit("som", h, 1440, 8)) return E(429, "limit"); for (const o of d.ludia.osoby) if ((await sha(h + o.id)).slice(0, 24) === id) me = o; }
+      if (!me) return E(404, "osoba"); if (!await db.limit("som-siet", x.ip, 60, 1500)) return E(429, "limit"); const s = nahodny(24), hs = await sha(s); await db.relacia({ id: hs, druh, pozvanka: inv, osoba: me.id }); const n = await zaciatok(s); return OK({ s, data: balik(n.d, n.k, me) }); },
+    async data({ s }) { const { k, d, me } = await zaciatok(s); return me ? OK(balik(d, k, me)) : E(401, "relacia"); },
+    async stav({ s }) { const { k, d, me } = await zaciatok(s); return me ? OK(stavPre(d, k, me)) : E(401, "relacia"); },
+    async zaber({ s, id, druh, pre, uloha, text, trvanie }, x) {
+      const { h, k, d, c, me } = await zaciatok(s); if (!me) return E(401, "relacia"); if (!UUID.test(id || "") || !["foto", "text", "hlas"].includes(druh)) return E(400, "zle");
+      const f = fotoFaza(c); if (f === "pred") return E(403, "skoro"); if (f === "po" && c.teraz > c.odhalenie + 7 * 864e5) return E(403, "koniec"); if (!await db.limit("zaber", h, 10, 120)) return E(429, "limit");
+      const b = x.subor, m = x.nahlad, t = druh === "text" ? "" : druhSuboru(b || []), u = druh === "foto" && d.cfg.foto.ulohy.find(u => u.id === uloha), obsah = druh === "text" ? str(text, LIMITY.text) : null;
+      if (druh === "text" ? !obsah : !b || b.length > LIMITY[druh] || !t.startsWith(druh === "foto" ? "image/" : "audio/")) return E(400, "subor"); if (m && (m.length > LIMITY.nahlad || !druhSuboru(m).startsWith("image/"))) return E(400, "subor");
+      const cesta = `${me.id.replace(/[^\w-]/g, "_")}/${nahodny(12)}`, z = { id, relacia: h, osoba: me.id, meno: me.meno, stol: me.stol, stol_nazov: d.nazvy.get(me.stol) || "", druh, pre: druh === "foto" ? "vsetci" : ["nam", "vyrocie"].includes(pre) ? pre : "vsetci", uloha: u ? u.id : null, uloha_text: u ? u.t : null, obsah, subor: b && druh !== "text" ? `${cesta}.${TYP[t]}` : null, nahlad: m && druh === "foto" ? `${cesta}-m.${TYP[druhSuboru(m)]}` : null, typ: t || null, velkost: (druh === "text" ? 0 : b.length) + (m && druh === "foto" ? m.length : 0), trvanie: druh === "hlas" ? int(trvanie, 0, 0, 600) : null };
+      const r = await db.pridaj(z, druh === "foto" ? d.cfg.foto.pocet : LIMITY.odkazov); if (r.chyba) return E(409, r.chyba);
+      if (!r.hotovo) { await db.uloz(r.subor, b, t); if (r.nahlad && m) await db.uloz(r.nahlad, m, druhSuboru(m)); await db.hotovo(id); }
+      const n = await zaciatok(s); return OK({ ulozene: true, stav: stavPre(n.d, n.k, me) }); },
+    async galeria({ s }) { const { h, k, d, c, me } = await zaciatok(s); if (!me) return E(401, "relacia"); if (!odhalene(c)) return E(403, "zamknute", { odhalenie: c.odhalenie, teraz: c.teraz }); const L = await db.obsah("galeria"), mine = z => z.relacia === h || k.rel.druh === "osobny" && z.osoba === me.id, P = await sUrl(L, "galeria"); return OK({ polozky: P.map((p, i) => mine(L[i]) ? { ...p, moje: true } : p) }); },
+    async zmaz({ s, id }) { const { h, k, c, me } = await zaciatok(s); if (!me) return E(401, "relacia"); if (!odhalene(c)) return E(403, "zamknute"); const z = (await db.obsah("galeria")).find(z => z.id === id); if (!z || !(z.relacia === h || k.rel.druh === "osobny" && z.osoba === me.id)) return E(404, "zaber"); await db.zmaz([z]); return OK({ ok: true }); },
+    async odpoved({ s, id, volba }) { const { k, d, me } = await zaciatok(s); if (!me) return E(401, "relacia"); if (!me.stol) return E(403, "stol"); const q = obj(k.stav.kviz); if (q.faza !== "bezi" || q.id !== id || ![0, 1, 2, 3].includes(volba)) return E(409, "neskoro"); await db.odpoved({ kolo: q.kolo, otazka: q.id, osoba: me.id, stol: me.stol, volba, body: volba === q.otazka.ok ? 100 : 0 }); const n = await zaciatok(s); return OK(stavPre(d, n.k, me)); },
+    async pesnicka({ s, id, nazov }) { const { d, me } = await zaciatok(s); if (!me) return E(401, "relacia"); nazov = str(nazov, 120); if (!UUID.test(id || "") || nazov.length < 2) return E(400, "zle"); const n = await db.pesnicka({ id, osoba: me.id, meno: me.meno, nazov }, d.cfg.pesnicky); return n < 0 ? E(409, "plno") : OK({ ok: true, zostava: n }); },
+  };
+  /* ---------- stena a starejší (vlastné kľúče) ---------- */
+  const kluc = async (typ, w) => { const x = await zaciatok(); return x.d.cfg.kluce[typ] && w === x.d.cfg.kluce[typ] ? x : null; };
+  const KLUC = {
+    async stena({ w }) { const x = await kluc("stena", w); if (!x) return E(404, "odkaz"); const s = stavPre(x.d, { ...x.k, volba: null }); delete s.foto; delete s.odkazov; return OK({ ...s, par: par(x.d), program: program(x.d.main, x.d.cfg, false), stoly: x.d.plan.items.filter(i => i.ref).map(i => ({ x: i.x, z: i.z })) }); },
+    async starejsi({ w }) { const x = await kluc("starejsi", w); if (!x) return E(404, "odkaz"); const s = stavPre(x.d, { ...x.k, volba: null }); delete s.foto; const q = obj(x.k.stav.kviz); return OK({ ...s, par: par(x.d), odpoved: q.otazka?.ok ?? null, dalsia: x.d.cfg.kviz[(q.i ?? -1) + 1]?.q || "", pesnicky: await db.pesnicky() }); },
+    async krok({ w, akcia, faza, i }) { const x = await kluc("starejsi", w); if (!x) return E(404, "odkaz"); const st = x.k.stav, q = { ...kvizStart(), ...obj(st.kviz) }; let n = null;
+      if (akcia === "svetlo") n = { ...st, svetlo: { od: x.c.teraz + 8000, trva: 60000 } }; else if (akcia === "svetlo-priprav") n = { ...st, svetlo: { caka: true } }; else if (akcia === "svetlo-stop") n = { ...st, svetlo: null };
+      else { if (q.faza !== faza || q.i !== i) return E(409, "zmenene"); const kv = kvizKrok(q, akcia, x.d.cfg); if (!kv) return E(409, "zmenene"); n = { ...st, kviz: kv }; }
+      return await db.stavZmen(st, n) ? KLUC.starejsi({ w }) : E(409, "zmenene"); },
+    async hrane({ w, id, ano }) { const x = await kluc("starejsi", w); if (!x) return E(404, "odkaz"); if (UUID.test(id || "")) await db.hrane(id, ano !== false); return OK({ ok: true }); },
+  };
+  /* ---------- my dvaja (prihlásenie z plánovača) ---------- */
+  const MY = {
+    async sprava() { const { k, d, c } = await zaciatok(); return OK({ ...c, odhalene: odhalene(c), pocty: k.pocty, kviz: kvizVerejny(k.stav.kviz, d.cfg, { ...k, nazvy: d.nazvy, volba: null }), hosti: d.ludia.osoby.length, usadeni: d.ludia.osoby.filter(o => o.stol).length, mapa: !d.plan.orientacny, naMape: d.ludia.stoly.filter(t => d.plan.items.some(i => i.ref === t.id)).length, stolov: d.ludia.stoly.length }); },
+    /* pred kontrolou nevydá obsah ani nám dvom */
+    async kontrola() { const { c } = await zaciatok(); if (!c.kontrola || c.teraz < c.kontrola) return E(403, "zamknute", { kontrola: c.kontrola, teraz: c.teraz }); return OK({ odhalenie: c.odhalenie, teraz: c.teraz, polozky: await sUrl(await db.obsah("kontrola"), "kontrola") }); },
+    async skry({ id, ano }) { const { c } = await zaciatok(); if (!c.kontrola || c.teraz < c.kontrola) return E(403, "zamknute"); if (!UUID.test(id || "")) return E(400, "zle"); await db.skry(id, ano !== false); return OK({ ok: true }); },
+    async kapsula() { const { c } = await zaciatok(); if (!c.vyrocie || c.teraz < c.vyrocie) return E(403, "zamknute", { vyrocie: c.vyrocie }); return OK({ polozky: await sUrl(await db.obsah("vyrocie"), "kontrola") }); },
+    /* zmaže skúšobné zábery; v deň svadby a neskôr to server odmietne */
+    async vymaz() { const { c } = await zaciatok(); if (!c.svadba || c.teraz >= c.svadba) return E(403, "svadba"); await db.vymaz(); return OK({ ok: true }); },
+  };
+  return async function api(m, body = {}, x = {}) { x = { ip: "neznáma", ...x }; if (Object.hasOwn(HOST, m)) return HOST[m](body, x); if (Object.hasOwn(KLUC, m)) return KLUC[m](body, x); if (Object.hasOwn(MY, m)) return x.my ? MY[m](body, x) : E(401, "prihlasenie"); return E(400, "neznáme"); };
+}
