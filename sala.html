@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>3D sála · Svadobný plánovač</title>
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#fbf2f5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='34' r='14' fill='none' stroke='%23c4577f' stroke-width='5'/%3E%3Ccircle cx='40' cy='34' r='14' fill='none' stroke='%234f8fc0' stroke-width='5'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Mulish:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=36">
+  <!-- verzie:začiatok (generuje node tools/sala-verzia.mjs) -->
+  <link rel="stylesheet" href="sala/sala.css?v=1">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./sala/vendor/three/three.module.min.js?v=1",
+      "three/addons/utils/BufferGeometryUtils.js": "./sala/vendor/three/addons/utils/BufferGeometryUtils.js?v=1",
+      "three/addons/controls/OrbitControls.js": "./sala/vendor/three/addons/controls/OrbitControls.js?v=1",
+      "three/addons/environments/RoomEnvironment.js": "./sala/vendor/three/addons/environments/RoomEnvironment.js?v=1",
+      "three/addons/loaders/GLTFLoader.js": "./sala/vendor/three/addons/loaders/GLTFLoader.js?v=1",
+      "three/addons/libs/meshopt_decoder.module.js": "./sala/vendor/three/addons/libs/meshopt_decoder.module.js?v=1",
+      "three/addons/postprocessing/Pass.js": "./sala/vendor/three/addons/postprocessing/Pass.js?v=1",
+      "@sparkjsdev/spark": "./sala/vendor/spark/spark.module.min.js?v=1",
+      "./sala/vendor/three/three.core.min.js": "./sala/vendor/three/three.core.min.js?v=1",
+      "./sala/vendor/three/addons/utils/BufferGeometryUtils.js": "./sala/vendor/three/addons/utils/BufferGeometryUtils.js?v=1",
+      "./sala/js/app.js": "./sala/js/app.js?v=1",
+      "./sala/js/assets.js": "./sala/js/assets.js?v=1",
+      "./sala/js/autolayout.js": "./sala/js/autolayout.js?v=1",
+      "./sala/js/catalog.js": "./sala/js/catalog.js?v=1",
+      "./sala/js/checks.js": "./sala/js/checks.js?v=1",
+      "./sala/js/dom.js": "./sala/js/dom.js?v=1",
+      "./sala/js/geom.js": "./sala/js/geom.js?v=1",
+      "./sala/js/idb.js": "./sala/js/idb.js?v=1",
+      "./sala/js/labels.js": "./sala/js/labels.js?v=1",
+      "./sala/js/lists.js": "./sala/js/lists.js?v=1",
+      "./sala/js/models.js": "./sala/js/models.js?v=1",
+      "./sala/js/outputs.js": "./sala/js/outputs.js?v=1",
+      "./sala/js/panels.js": "./sala/js/panels.js?v=1",
+      "./sala/js/planner.js": "./sala/js/planner.js?v=1",
+      "./sala/js/project.js": "./sala/js/project.js?v=1",
+      "./sala/js/room3d.js": "./sala/js/room3d.js?v=1",
+      "./sala/js/scan3d.js": "./sala/js/scan3d.js?v=1",
+      "./sala/js/scanflow.js": "./sala/js/scanflow.js?v=1",
+      "./sala/js/scanmath.js": "./sala/js/scanmath.js?v=1",
+      "./sala/js/seating.js": "./sala/js/seating.js?v=1",
+      "./sala/js/view.js": "./sala/js/view.js?v=1"
+    }
+  }
+  </script>
+  <link rel="modulepreload" href="sala/vendor/three/three.core.min.js?v=1">
+  <link rel="modulepreload" href="sala/vendor/three/three.module.min.js?v=1">
+  <link rel="modulepreload" href="sala/vendor/three/addons/utils/BufferGeometryUtils.js?v=1">
+  <link rel="modulepreload" href="sala/vendor/three/addons/controls/OrbitControls.js?v=1">
+  <link rel="modulepreload" href="sala/vendor/three/addons/environments/RoomEnvironment.js?v=1">
+  <link rel="modulepreload" href="sala/vendor/three/addons/loaders/GLTFLoader.js?v=1">
+  <link rel="modulepreload" href="sala/vendor/three/addons/libs/meshopt_decoder.module.js?v=1">
+  <link rel="modulepreload" href="sala/js/app.js?v=1">
+  <link rel="modulepreload" href="sala/js/assets.js?v=1">
+  <link rel="modulepreload" href="sala/js/autolayout.js?v=1">
+  <link rel="modulepreload" href="sala/js/catalog.js?v=1">
+  <link rel="modulepreload" href="sala/js/checks.js?v=1">
+  <link rel="modulepreload" href="sala/js/dom.js?v=1">
+  <link rel="modulepreload" href="sala/js/geom.js?v=1">
+  <link rel="modulepreload" href="sala/js/idb.js?v=1">
+  <link rel="modulepreload" href="sala/js/labels.js?v=1">
+  <link rel="modulepreload" href="sala/js/lists.js?v=1">
+  <link rel="modulepreload" href="sala/js/models.js?v=1">
+  <link rel="modulepreload" href="sala/js/outputs.js?v=1">
+  <link rel="modulepreload" href="sala/js/panels.js?v=1">
+  <link rel="modulepreload" href="sala/js/planner.js?v=1">
+  <link rel="modulepreload" href="sala/js/project.js?v=1">
+  <link rel="modulepreload" href="sala/js/room3d.js?v=1">
+  <link rel="modulepreload" href="sala/js/scan3d.js?v=1">
+  <link rel="modulepreload" href="sala/js/scanflow.js?v=1">
+  <link rel="modulepreload" href="sala/js/scanmath.js?v=1">
+  <link rel="modulepreload" href="sala/js/seating.js?v=1">
+  <link rel="modulepreload" href="sala/js/view.js?v=1">
+  <script type="module" src="sala/js/app.js?v=1"></script>
+  <!-- verzie:koniec -->
+</head>
+<body class="sala panel-open">
+  <header class="s-top">
+    <a class="btn sm" href="index.html#stoly" aria-label="Späť do plánovača"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>Plánovač</span></a>
+    <div class="s-title"><b>3D sála</b> <span class="pill" id="demoTag" hidden>Ukážka s vymyslenými hosťami</span> <small id="saved" role="status"></small></div>
+    <div class="s-center"><div class="seg" id="modes" role="group" aria-label="Pohľad"></div><div class="seg" id="whats" role="group" aria-label="Podklad" hidden></div></div>
+    <div class="s-tools">
+      <button type="button" class="btn sm icon" id="undo" data-act="undo" title="Späť (Ctrl+Z)" aria-label="Krok späť" disabled><svg class="ic" viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4 9h9a6 6 0 010 12h-3"/></svg></button>
+      <button type="button" class="btn sm icon" id="redo" data-act="redo" title="Znova (Ctrl+Shift+Z)" aria-label="Krok dopredu" disabled><svg class="ic" viewBox="0 0 24 24"><path d="M16 5l4 4-4 4M20 9h-9a6 6 0 000 12h3"/></svg></button>
+      <button type="button" class="btn sm icon s-wide" data-act="measure" title="Zmerať vzdialenosť" aria-label="Zmerať vzdialenosť"><svg class="ic" viewBox="0 0 24 24"><path d="M3 16L16 3l5 5L8 21zM7 12l2 2M10 9l2 2M13 6l2 2"/></svg></button>
+      <button type="button" class="btn sm icon" data-act="fit" title="Celá sála (F)" aria-label="Ukázať celú sálu"><svg class="ic" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+  </header>
+  <main class="s-main">
+    <div class="s-scene" id="scene"></div>
+    <nav class="s-rail" id="rail" aria-label="Časti 3D sály"></nav>
+    <aside class="s-panel" id="panelWrap"><button type="button" class="btn sm icon ghost s-close" data-act="panelClose" aria-label="Zavrieť panel"><svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button><div id="panel"></div></aside>
+    <aside class="s-inspect" id="inspect" aria-label="Vybraný predmet" hidden></aside>
+    <div class="s-hint" id="hint" role="status" hidden></div>
+    <div class="s-cmp" id="cmp" hidden></div>
+    <div class="s-add" id="addBar">
+      <div class="s-addmenu" id="addMenu" hidden>
+        <button type="button" data-act="add" data-v="round"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="3.2" r="1.4"/><circle cx="12" cy="20.8" r="1.4"/><circle cx="3.2" cy="12" r="1.4"/><circle cx="20.8" cy="12" r="1.4"/></svg>Okrúhly stôl</button>
+        <button type="button" data-act="add" data-v="rect"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="8.5" width="16" height="7" rx="1"/><circle cx="8" cy="5" r="1.4"/><circle cx="16" cy="5" r="1.4"/><circle cx="8" cy="19" r="1.4"/><circle cx="16" cy="19" r="1.4"/></svg>Obdĺžnikový stôl</button>
+        <button type="button" data-act="add" data-v="head"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="6" rx="1"/><circle cx="6.5" cy="6.5" r="1.4"/><circle cx="12" cy="6.5" r="1.4"/><circle cx="17.5" cy="6.5" r="1.4"/></svg>Hlavný stôl</button>
+      </div>
+      <button type="button" class="btn primary" data-act="addMenu" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Pridať stôl</button>
+    </div>
+    <div class="s-walk" id="walkHelp" hidden><p>Ťahaním sa rozhliadate, šípkami alebo W A S D chodíte. Esc ukončí prechádzku.</p><div class="s-pad" id="pad" role="application" aria-label="Chôdza"><i></i></div></div>
+    <div class="s-busy" id="busy"><i></i><span>Pripravujem sálu…</span></div>
+    <div class="s-film" id="film" hidden><b>Nahrávam prelet…</b><div class="bar"><i></i></div><button type="button" class="btn sm">Zrušiť</button></div>
+  </main>
+  <div class="modal-back" id="modalBack"><div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle"></div></div>
+  <input type="file" id="file" hidden>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <noscript>3D sála potrebuje zapnutý JavaScript.</noscript>
+</body>
+</html>

@@ -1,27 +1,34 @@
 /* Offline režim plánovača.
    - Stránka (index.html): najprv sieť, bez internetu posledná uložená verzia → nové verzie sa načítajú hneď, keď je internet.
+   - 3D sála (sala.html): rovnako, ale jej súbory sa uložia až po prvom otvorení, aby nezdržovali plánovač.
    - Súbory s ?v=N a knižnice z CDN: z vyrovnávacej pamäte (verzia je v adrese, takže nikdy nie sú staré).
    - Spoločná databáza (Supabase) sa neukladá: dáta má aplikácia v localStorage a po pripojení ich zosynchronizuje. */
 const CACHE = "svadba-offline";
 const CDN = /^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 const STATIC = ["./", "manifest.webmanifest", "icons/apple-touch-icon.png", "icons/icon-192.png", "icons/icon-512.png", "icons/icon-maskable-512.png"];
 
-// adresy súborov, na ktoré odkazuje index.html (css/js s ?v=N a knižnica z CDN)
+// adresy súborov, na ktoré odkazuje stránka (css/js s ?v=N a knižnica z CDN)
 const assetsOf = html => [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1])
   .filter(u => /\?v=\d+$/.test(u) || CDN.test(u))
   .map(u => new URL(u, self.registration.scope).href);
 
-// uloží stránku a jej súbory; staré verzie súborov (iné ?v=N) zmaže
-async function storePage(res) {
+// všetky adresy s ?v=N kdekoľvek v stránke, aj tie z import mapy, ktoré sa načítajú až podľa potreby
+const versionedOf = html => [...html.matchAll(/"([^"\s]+\?v=\d+)"/g)].map(m => new URL(m[1], self.registration.scope).href);
+const PAGES = ["./", "sala.html"];
+const pageUrl = p => new URL(p, self.registration.scope).href;
+
+// uloží stránku a jej súbory; staré verzie súborov (iné ?v=N), ktoré nepotrebuje žiadna uložená stránka, zmaže
+async function storePage(res, page = "./") {
   const cache = await caches.open(CACHE);
   const html = await res.clone().text();
-  await cache.put(new URL("./", self.registration.scope).href, res.clone());
+  await cache.put(pageUrl(page), res.clone());
   const want = assetsOf(html);
   await Promise.all(want.map(async u => {
     if (await cache.match(u)) return;
     try { const r = await fetch(u, CDN.test(u) ? { mode: "cors", credentials: "omit" } : {}); if (r.ok) await cache.put(u, r); } catch (e) { }
   }));
-  const versioned = new Set(want.filter(u => /\?v=\d+$/.test(u)));
+  const versioned = new Set(versionedOf(html));
+  for (const p of PAGES) if (p !== page) { const other = await cache.match(pageUrl(p)); if (other) versionedOf(await other.text()).forEach(u => versioned.add(u)); }
   for (const req of await cache.keys()) if (/\?v=\d+$/.test(req.url) && !versioned.has(req.url)) await cache.delete(req);
 }
 
@@ -44,15 +51,17 @@ self.addEventListener("fetch", ev => {
   // iné stránky (napr. odpoved.html pre hostí) idú priamo do siete, aby sa neuložili namiesto plánovača
   const scope = new URL(self.registration.scope);
   const isApp = url.origin === location.origin && (url.pathname === scope.pathname || url.pathname === scope.pathname + "index.html");
-  if (req.mode === "navigate" && url.origin === location.origin && !isApp) return;
-  if (req.mode === "navigate" && isApp) {
+  const isSala = url.origin === location.origin && url.pathname === scope.pathname + "sala.html";
+  if (req.mode === "navigate" && url.origin === location.origin && !isApp && !isSala) return;
+  if (req.mode === "navigate" && (isApp || isSala)) {
+    const page = isSala ? "sala.html" : "./";
     ev.respondWith((async () => {
       try {
         const res = await fetch(req, { cache: "no-store" });
-        if (res.ok) ev.waitUntil(storePage(res.clone()));
+        if (res.ok) ev.waitUntil(storePage(res.clone(), page));
         return res;
       } catch (e) {
-        return (await caches.match(new URL("./", self.registration.scope).href)) || Response.error();
+        return (await caches.match(pageUrl(page))) || Response.error();
       }
     })());
     return;
