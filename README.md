@@ -17,6 +17,21 @@ Statická webová aplikácia (HTML + CSS + JavaScript, bez knižníc a bez build
 | **Poznámky** | kartičky s automatickým ukladaním |
 | **Tabuľky** | vlastné tabuľky so stĺpcami typu text / číslo / zaškrtávacie / dátum, súčty, export; pripravené: Porovnanie ponúk, Kto čo platí, Kontakty, Svadobné dary |
 
+### 3D sála
+
+Záložka **3D sála** (na mobile v menu **Viac**) otvorí stránku `sala.html`. Stačí nahrať scénu z telefónu, teda GLB alebo splat (SPZ, PLY, SPLAT), prípadne začať s prázdnou miestnosťou. Potom tu poskladáte celú svadbu: rozloženie stolov v metroch v skenovanej alebo nakreslenej miestnosti, výzdoba, osvetlenie, mená hostí pri stoličkách, prechádzka, obrázky, video, PDF pôdorys a zoznam pre dekoratérku.
+
+- Stoly a hostí číta z plánovača, sama ich nemení. Rozloženie a skeny ostávajú len v prehliadači; na iné zariadenie sa prenesú cez **Výstupy → Stiahnuť projekt**.
+- **Scény:** každá sála má vlastný sken, rozloženie a výzdobu. Tlačidlo **Scény** ich prepína, kopíruje a maže.
+- **Ponuka:** 7 tvarov stolov, hotové zostavy (U, T, E, dlhá tabuľa, obrad, posedenie, fotostena), vybavenie a výzdoba s náhľadmi a hľadaním, vlastné nápisy, obrázky a modely GLB.
+- **Úpravy:** rozmery, otočenie, výška nad zemou, farby jednotlivých predmetov, skupiny, rozkopírovanie do radov alebo do kruhu, hotové štýly, farebné palety, 6 osvetlení, podlahy, steny a strop.
+- Vyskúšať bez dát: `sala.html?ukazka`. Ako sálu naskenovať: [`SKENOVANIE.md`](SKENOVANIE.md).
+- Po zmene v `sala/` alebo `css/style.css` spustite `node tools/sala-verzia.mjs`, aby prehliadače načítali nové súbory.
+- Po pridaní alebo zmene modelu v `sala/js/models*.js` spustite najprv `node tools/sala-ikony.cjs`, ktoré prekreslí náhľady v ponuke.
+- Testy: `node --test sala/tests/logika.test.mjs` a `node sala/tests/e2e.cjs` (potrebuje Playwright).
+
+**Priestor z fotky:** nahrajte jednu alebo viac fotiek sály, posuňte 4 body do rohov steny a zadajte rozmery. Vznikne miestnosť s fotkou na stenách. Na stránke v Claude vie rohy, rozmery, okná, dvere a nábytok odhadnúť Claude, sála sa tam dá upravovať slovami a vlastný predmet vznikne z opisu alebo fotky.
+
 ### Na mobile
 
 - Spodná lišta (Prehľad, Úlohy, Rozpočet, Hostia, Viac) a kompaktná hlavička; v hlavičkách obrazoviek ostane hlavné tlačidlo, ostatné sú v menu **⋯**.
@@ -116,6 +131,10 @@ sw.js             – offline režim
 css/style.css     – vzhľad (farby sú premenné v :root na začiatku súboru)
 js/data.js        – štartovacie dáta: sekcie a úlohy checklistu, kategórie rozpočtu, program, tabuľky
 js/app.js         – celá logika aplikácie
+sala.html, sala/  – 3D sála: js/ (moduly), vendor/ (three.js, Spark), tests/
+tools/sala-verzia.mjs – čísla verzií súborov 3D sály
+tools/claude-stranka.mjs – pripraví 3D sálu ako samostatnú stránku do Claude
+tools/sala-ikony.cjs – náhľady predmetov v ponuke (sala/ikony.webp)
 ```
 
 Úpravy štartovacieho checklistu robte v `js/data.js`. Prejavia sa po kliknutí na **Záloha dát → Obnoviť pôvodné dáta** (to zmaže vaše zmeny, takže najprv si stiahnite zálohu) alebo v novom prehliadači.
