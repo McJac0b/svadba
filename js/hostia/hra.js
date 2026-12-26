@@ -1,0 +1,16 @@
+/* Hra stolov na mobile hosťa: otázky spúšťa starejší, body stola sú priemerom jeho hráčov. */
+import { $, esc, pl, volaj, toast, ikona, chyba } from "./spolu.js";
+const P = "ABCD", b1 = v => String(v).replace(".", ",");
+export const poradieHtml = (L, moj, n = 99) => L.length ? `<ol class="q-por">${L.slice(0, n).map((p, i) => `<li class="${p.stol === moj ? "moj" : ""}"><i>${i + 1}</i><b>${esc(p.stol)}</b><small>${p.hraci} ${pl(p.hraci, "hráč", "hráči", "hráčov")}</small><strong>${b1(p.body)}</strong></li>`).join("")}</ol>` : "";
+export function hra(o, G, { novyStav }) {
+  let sig = "", moja = null, posiela = false; const stol = G.data.miesto.stol?.nazov;
+  function kresli(v) {
+    const k = v.kviz, volba = k.volba ?? (moja && moja.id === k.id ? moja.v : null), s = JSON.stringify([k, volba, posiela]); if (s === sig) return; sig = s; const p = k.poradie.findIndex(x => x.stol === stol), nas = p >= 0 ? `<p class="q-nas">${esc(stol)} je na <b>${p + 1}. mieste</b>, priemer <b>${b1(k.poradie[p].body)}</b> ${pl(k.poradie[p].body, "bod", "body", "bodov")}.</p>` : "";
+    if (!stol) o.innerHTML = `<section class="f-dom"><div class="f-obalka">${ikona("hra")}</div><h1>Hra stolov</h1><p>Hrá sa po stoloch. Keď ti mladomanželia priradia stôl, môžeš hrať aj ty.</p></section>${poradieHtml(k.poradie)}`;
+    else if (k.faza === "pred") o.innerHTML = `<section class="f-dom"><div class="f-obalka">${ikona("hra")}</div><h1>Hra stolov</h1><p>${k.n} otázok o mladomanželoch. Každý odpovedá za seba, body stola sú priemerom jeho hráčov, takže malý stôl má rovnakú šancu ako veľký.</p><p class="q-nas">Hráš za <b>${esc(stol)}</b>.</p><p class="q-caka"><i></i>Čakáme na starejšieho</p></section>`;
+    else if (k.faza === "koniec") o.innerHTML = `<section class="f-dom"><h1>${p === 0 ? "Vyhrali ste!" : k.poradie[0] ? `Vyhráva ${esc(k.poradie[0].stol)}` : "Koniec hry"}</h1>${nas}</section>${poradieHtml(k.poradie, stol)}`;
+    else { const vy = k.faza === "vyhodnotene"; o.innerHTML = `<section class="q"><p class="q-n">${k.i + 1} / ${k.n}</p><h1>${esc(k.q)}</h1><div class="q-o">${k.a.map((a, i) => `<button data-v="${i}" class="q${i} ${volba === i ? "moja" : ""} ${vy ? i === k.ok ? "dobre" : "zle" : ""}" ${volba !== null || vy || posiela ? "disabled" : ""}><i>${P[i]}</i><span>${esc(a)}</span>${vy && i === k.ok ? ikona("ok") : ""}</button>`).join("")}</div><p class="q-stav" role="status">${vy ? volba === null ? "Túto si nestihol." : volba === k.ok ? "Správne, 100 bodov pre váš stôl." : "Tesne vedľa. Ďalšia bude tvoja." : volba !== null ? "Odpoveď je zapísaná. Už sa nedá zmeniť." : "Vyber odpoveď. Dá sa len raz."}</p></section>${vy ? nas + poradieHtml(k.poradie, stol, 5) : ""}`; }
+  }
+  const klik = async e => { const b = e.target.closest("[data-v]"); if (!b || b.disabled) return; const k = G.stav.kviz; moja = { id: k.id, v: +b.dataset.v }; posiela = true; navigator.vibrate?.(20); kresli(G.stav); const r = await volaj("odpoved", { s: G.s, id: k.id, volba: moja.v }); posiela = false; if (r.status === 200) novyStav(r); else { moja = null; toast(r.chyba === "neskoro" ? "Táto otázka je už zatvorená." : chyba(r)); } kresli(G.stav); };
+  o.addEventListener("click", klik); kresli(G.stav); return { konci() { o.removeEventListener("click", klik); }, stav: kresli };
+}

@@ -143,7 +143,7 @@ function vytvorApi(db) {
   /* ---------- stena a starejší (vlastné kľúče) ---------- */
   const kluc = async (typ, w) => { const x = await zaciatok(); return x.d.cfg.kluce[typ] && w === x.d.cfg.kluce[typ] ? x : null; };
   const KLUC = {
-    async stena({ w }) { const x = await kluc("stena", w); if (!x) return E(404, "odkaz"); const s = stavPre(x.d, { ...x.k, volba: null }); delete s.foto; delete s.odkazov; return OK({ ...s, par: par(x.d), program: program(x.d.main, x.d.cfg, false), stoly: x.d.plan.items.filter(i => i.ref).map(i => ({ x: i.x, z: i.z })) }); },
+    async stena({ w }) { const x = await kluc("stena", w); if (!x) return E(404, "odkaz"); const s = stavPre(x.d, { ...x.k, volba: null }); delete s.foto; delete s.odkazov; return OK({ ...s, par: par(x.d), vstup: x.d.cfg.kluce.vstup, program: program(x.d.main, x.d.cfg, false), stoly: x.d.plan.items.filter(i => i.ref).map(i => ({ x: i.x, z: i.z })) }); },
     async starejsi({ w }) { const x = await kluc("starejsi", w); if (!x) return E(404, "odkaz"); const s = stavPre(x.d, { ...x.k, volba: null }); delete s.foto; const q = obj(x.k.stav.kviz); return OK({ ...s, par: par(x.d), odpoved: q.otazka?.ok ?? null, dalsia: x.d.cfg.kviz[(q.i ?? -1) + 1]?.q || "", pesnicky: await db.pesnicky() }); },
     async krok({ w, akcia, faza, i }) { const x = await kluc("starejsi", w); if (!x) return E(404, "odkaz"); const st = x.k.stav, q = { ...kvizStart(), ...obj(st.kviz) }; let n = null;
       if (akcia === "svetlo") n = { ...st, svetlo: { od: x.c.teraz + 8000, trva: 60000 } }; else if (akcia === "svetlo-priprav") n = { ...st, svetlo: { caka: true } }; else if (akcia === "svetlo-stop") n = { ...st, svetlo: null };

@@ -22,12 +22,12 @@ async function databaza(files = ["schema", "unlock", "history", "storage"]) {
 const prihlas = async () => { const c = createClient(cfg.API_URL, cfg.ANON_KEY, { auth: { persistSession: false } }), { data, error } = await c.auth.signInWithPassword({ email: MAIL, password: PASS }); if (error) throw error; return { c, session: data.session }; };
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".webmanifest": "application/json" };
 /* jeden server so stránkou; lock-config.js nahradí adresou lokálnej Supabase */
-function web(fnUrl) {
+function web(fnUrl, port = 0) {
   return new Promise(res => { const s = http.createServer((q, r) => {
     const p = decodeURIComponent(new URL(q.url, "http://x").pathname);
     if (p === "/js/lock-config.js") { r.writeHead(200, { "content-type": "text/javascript" }); return r.end(`window.LOCK=${JSON.stringify({ url: cfg.API_URL, key: cfg.ANON_KEY, ...(fnUrl ? { fn: fnUrl } : {}) })}`); }
     const f = path.join(ROOT, p.replace(/\/$/, "/index.html")); if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); } r.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" }); fs.createReadStream(f).pipe(r);
-  }).listen(0, "127.0.0.1", () => res({ s, BASE: `http://127.0.0.1:${s.address().port}/`, close: () => { s.close(); s.closeAllConnections(); } })); });
+  }).listen(port, "127.0.0.1", () => res({ s, BASE: `http://127.0.0.1:${s.address().port}/`, close: () => { s.close(); s.closeAllConnections(); } })); });
 }
 const UMD = path.join(DIR, "node_modules/@supabase/supabase-js/dist/umd/supabase.js");
 /* povolené je len 127.0.0.1; knižnica supabase-js sa podáva z disku a jej kontrolný súčet overí prehliadač */
