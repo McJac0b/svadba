@@ -1,0 +1,9 @@
+/* Pripraví ukážku stránky pre hostí ako samostatnú stránku do Claude: node tools/hostia-stranka.mjs PRÁZDNY_PRIEČINOK
+   Beží bez servera s vymyslenými hosťami. Adresa databázy ani service worker v nej nie sú. */
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, existsSync } from "node:fs";
+import { dirname, join } from "node:path";
+const root = new URL("../", import.meta.url).pathname, out = process.argv[2]; if (!out) throw new Error("Chýba cieľový priečinok."); if (existsSync(out) && readdirSync(out).length) throw new Error("Priečinok musí byť prázdny.");
+let h = readFileSync(join(root, "hostia.html"), "utf8"); const F = [...new Set([...h.matchAll(/"(?:\.\/)?((?:js|css|sala)\/[^"?]+)\?v=\d+"/g)].map(m => m[1]))].filter(f => !/lock-config|riadok/.test(f));
+for (const f of F) { mkdirSync(dirname(join(out, f)), { recursive: true }); copyFileSync(join(root, f), join(out, f)); }
+h = h.replace(/\?v=\d+/g, "").replace(/\s*<script src="js\/lock-config.js"><\/script>/, "").replace(/\s*"\.\/js\/riadok\.js": "[^"]*",/, "").replace(/\s*<link rel="(?:preconnect|modulepreload)"[^>]*>/g, "").replace(/\s*<meta name="(?:robots|referrer)"[^>]*>/g, "").replace(/<title>[^<]*<\/title>/, `<title>Svadba pre hostí, ukážka</title>\n  <meta name="claude:search" content="Ukážka svadobnej stránky pre hostí po slovensky s vymyslenou svadbou. Hosť nájde svoje miesto pri stole v 3D sále, fotí tajné zábery, nechá odkaz a hrá kvíz stolov. Wedding guest app, seat finder, disposable camera, photo album, live wall, table quiz. Vínovo ružový mobilný vzhľad.">\n  <script>document.documentElement.dataset.ukazka = "1";</script>`);
+if (/\?v=|lock-config|supabase/i.test(h) || !h.includes("dataset.ukazka")) throw new Error("Šablóna hostia.html sa zmenila."); writeFileSync(join(out, "index.html"), h); console.log("Hotovo:", F.length + 1, "súborov v", out);

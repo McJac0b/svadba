@@ -4,16 +4,35 @@ Zadanie: `SVADBA_PRE_HOSTI.md`. Vetva: `claude/focused-heisenberg-uaxhzu`. Do `m
 
 | Úloha | Stav |
 |---|---|
-| 0. Synchronizácia rozloženia sály | hotová, overená na lokálnej Supabase (`tests/spolocna-sala.cjs`) |
-| 1. Nájdi si miesto | rozpracovaná |
-| 2. Svadobný fotoaparát | čaká |
-| 3. Odkazy | čaká |
-| 4. Odhalenie | čaká |
-| 5. Živá stena | čaká |
-| 6. Hra stolov | čaká |
-| 7. Praktické | čaká |
-| 8. Prekvap ma | čaká |
-| UKAZKA.md | čaká |
+| 0. Synchronizácia rozloženia sály | hotová (`tests/spolocna-sala.cjs`) |
+| 1. Nájdi si miesto | hotová |
+| 2. Svadobný fotoaparát | hotová |
+| 3. Odkazy | hotová |
+| 4. Odhalenie | hotová |
+| 5. Živá stena | hotová |
+| 6. Hra stolov | hotová |
+| 7. Praktické | hotová |
+| 8. Prekvap ma | 5 nápadov v `IDEAS.md`, hotová ukážka: svetelná vlna |
+| `UKAZKA.md` | hotová |
+
+Úlohy 1 až 8 sú overené na lokálnej Supabase a v Chromiu s vymyslenými hosťami. Na živú databázu sa nič nenasadilo.
+
+## Testy
+
+Potrebujú lokálnu Supabase v priečinku `SUPA_DIR` a Deno; tie s príponou `.mjs` stačí spustiť v Node.
+
+- `node --test tests/hostia-logika.test.mjs`: cesty, susedia, úlohy, kvíz, verzie
+- `node tests/hostia-api.cjs`: funkcia a databáza, zámok, limity, súkromie
+- `node tests/hostia-web.cjs`: celý večer v prehliadači, offline, posunuté hodiny, odhalenie
+- `node tests/hostia-ukazka.cjs`: ukážka bez servera v každom čase
+
+Po zmene v `js/hostia/jadro.js` spustite `node tools/hostia-funkcia.mjs`, po zmene stránok `node tools/hostia-verzia.mjs`.
+
+## Zostáva na vás
+
+1. Skúška na skutočnom iPhone a Androide: fotoaparát, hlas, 3D.
+2. Zapnutie podľa `UKAZKA.md`, časť 2, a zlúčenie do `main`.
+3. Vlastné otázky do hry stolov, menu, odvoz a ubytovanie.
 
 ## Zrušené
 

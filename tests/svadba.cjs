@@ -13,7 +13,7 @@ async function stav() {
   const free = p.items.filter(i => i.type === "round" || i.type === "head"); s.seatTables.forEach((t, i) => { const it = p.items.find(x => x.ref === t.id) || free.find(x => !x.ref); if (it) it.ref = t.id; }); return { main: s, sala: JSON.parse(JSON.stringify(pack(p))) };
 }
 const hostia = (x = {}) => ({ v: 1, skuska: false, odhalenie: "", kluce: KL, ...x });
-async function priprav(nast = {}) { await T.databaza(["schema", "unlock", "history", "storage", "hostia"]); const s = await stav(); await admin.from("planner").insert([{ id: "main", data: s.main }, { id: "sala", data: s.sala }, { id: "hostia", data: hostia(nast) }]); return s; }
+async function priprav(nast = {}) { await T.databaza(["schema", "unlock", "history", "storage", "hostia"]); await admin.storage.emptyBucket("svadba-tajne"); /* súbory po predošlom teste; len lokálna databáza */ const s = await stav(); await admin.from("planner").insert([{ id: "main", data: s.main }, { id: "sala", data: s.sala }, { id: "hostia", data: hostia(nast) }]); return s; }
 let verzia = 1; const nastav = async (id, data) => { verzia++; const { error } = await admin.from("planner").upsert({ id, data, version: verzia }); if (error) throw error; };
 /* funkcia presne v podobe, v akej sa nasadí */
 async function funkcia(origin = "") {

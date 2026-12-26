@@ -16,7 +16,7 @@ export function vchod(room) {
 export function cesta(plan, ciel, od = vchod(plan.room)) {
   const G = 0.25, P = plan.room.corners, B = polyBounds(P), nx = Math.max(2, Math.min(400, Math.ceil((B.x1 - B.x0) / G) + 1)), nz = Math.max(2, Math.min(400, Math.ceil((B.z1 - B.z0) / G) + 1)), X = i => B.x0 + i * G, Z = j => B.z0 + j * G, cost = new Float32Array(nx * nz);
   const K = plan.items.filter(it => znamy(it) && !visi(it) && !nizky(it)).map(it => ({ s: bodyShape(it), x: it.x, z: it.z, r: Math.hypot(it.w, it.d) / 2 + 1.3, stol: isTable(it) && it.seats > 0, hard: TYPES[it.type].full || !TYPES[it.type].platform }));
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = X(i), z = Z(j), k = j * nx + i, d = pointInPoly([x, z], P) ? closestOnPoly([x, z], P).d : -1; let c = d < 0 ? Infinity : d < 0.3 ? 14 : d < 0.7 ? 2.5 : 1; if (c < Infinity) for (const o of K) { if (Math.hypot(x - o.x, z - o.z) > o.r) continue; const g = gap(circle(x, z, 0.02), o.s).d; c = Math.max(c, g < 0.05 ? 400 : o.stol ? g < 0.72 ? 45 : g < 1.1 ? 4 : 1 : g < 0.3 ? 40 : g < 0.6 ? 3 : 1); } cost[k] = c; }
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const x = X(i), z = Z(j), k = j * nx + i, d = pointInPoly([x, z], P) ? closestOnPoly([x, z], P).d : -1; let c = d < 0.1 ? Infinity : d < 0.3 ? 14 : d < 0.7 ? 2.5 : 1; if (c < Infinity) for (const o of K) { if (Math.hypot(x - o.x, z - o.z) > o.r) continue; const g = gap(circle(x, z, 0.02), o.s).d; c = Math.max(c, g < 0.05 ? 400 : o.stol ? g < 0.72 ? 45 : g < 1.1 ? 4 : 1 : g < 0.3 ? 40 : g < 0.6 ? 3 : 1); } cost[k] = c; }
   const near = (x, z) => { let b = 0, m = Infinity; for (let k = 0; k < cost.length; k++) if (cost[k] < 60) { const d = Math.hypot(X(k % nx) - x, Z(k / nx | 0) - z); if (d < m) { m = d; b = k; } } return b; };
   const a = near(od.x + od.nx * 0.5, od.z + od.nz * 0.5), b = near(ciel.x, ciel.z), D = new Float32Array(nx * nz).fill(Infinity), prev = new Int32Array(nx * nz).fill(-1), H = k => Math.hypot(k % nx - b % nx, (k / nx | 0) - (b / nx | 0)), heap = [[H(a), a]]; D[a] = 0;
   const push = e => { let i = heap.push(e) - 1; while (i) { const p = i - 1 >> 1; if (heap[p][0] <= e[0]) break; heap[i] = heap[p]; heap[p] = e; i = p; } }, pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= l[0]) break; heap[i] = heap[c]; i = c; } heap[i] = l; } return t; };
@@ -25,7 +25,8 @@ export function cesta(plan, ciel, od = vchod(plan.room)) {
   // skrátenie rovných úsekov, kde sa dá prejsť priamo a bez zhoršenia
   const at = (x, z) => cost[clamp(Math.round((z - B.z0) / G), 0, nz - 1) * nx + clamp(Math.round((x - B.x0) / G), 0, nx - 1)], rovno = (p, q) => { const n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.12); for (let i = 0; i <= n; i++) if (at(p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n) > 5) return false; return true; };
   const S = [R[0]]; for (let i = 0; i < R.length - 1;) { let j = R.length - 1; while (j > i + 1 && !rovno(R[i], R[j])) j--; S.push(R[j]); i = j; }
-  return vyhlad([[od.x - od.nx * 0.6, od.z - od.nz * 0.6], ...S, [ciel.x, ciel.z]]);
+  // svetelná čiara ostane aspoň 25 cm od steny, okrem prechodu dverami
+  return vyhlad([[od.x - od.nx * 0.6, od.z - od.nz * 0.6], ...S, [ciel.x, ciel.z]]).map(p => { if (Math.hypot(p[0] - od.x, p[1] - od.z) < 1.2) return p; const q = closestOnPoly(p, P), v = pointInPoly(p, P); if (v && q.d >= 0.25 || q.d < 1e-6) return p; const s = (v ? 1 : -1) / q.d; return [q.pt[0] + (p[0] - q.pt[0]) * s * 0.25, q.pt[1] + (p[1] - q.pt[1]) * s * 0.25]; });
 }
 /* zaoblenie rohov (Chaikin) a body po 20 cm */
 export function vyhlad(P) {
