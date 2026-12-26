@@ -27,7 +27,7 @@ export function renderTop(A) {
   $("modes").innerHTML = [["top", "Zhora"], ["3d", "3D"], ["walk", "Prechádzka"]].map(([k, l]) => `<button type="button" data-act="mode" data-v="${k}" aria-pressed="${V.mode === k}">${l}</button>`).join("");
   const sc = A.p.scan, L = [["room", "Miestnosť"], ...(sc.mesh ? [["mesh", "Sken"]] : []), ...(sc.splat ? [["splat", sc.mesh ? "Foto" : "Sken"]] : [])]; $("whats").hidden = L.length < 2 || !!A.wiz; $("whats").innerHTML = L.map(([k, l]) => `<button type="button" data-act="what" data-v="${k}" aria-pressed="${A.p.view === k}">${l}</button>`).join("");
   $("addBar").hidden = !!A.wiz || V.mode === "walk" || !!A.tool || V.split; $("walkHelp").hidden = V.mode !== "walk"; $("cmp").hidden = !V.split; if (V.split) $("cmp").innerHTML = `<b>${esc(A.v.name)}</b><b>${esc(A.p.variants.find(v => v.id === A.compare)?.name)}</b><button class="btn sm" data-act="compareOff">Ukončiť porovnanie</button>`;
-  $("demoTag").hidden = !A.demo; if (A.p.name !== A._nm) { A._nm = A.p.name; $("sceneName").textContent = A.p.name; $("sceneName").title = A.p.name; }
+  $("demoTag").hidden = !A.demo; if (A.p.name !== A._nm) { A._nm = A.p.name; A.shared?.show(); $("sceneName").textContent = A.p.name; $("sceneName").title = A.p.name; }
 }
 /* ---------- ľavý panel ---------- */
 export function renderPanel(A) {
@@ -164,7 +164,7 @@ export function renderInspector(A) {
 }
 
 /* ---------- akcie ---------- */
-const HOME = new Set(["home", "homeClose", "upload", "uploadDemo", "openProject", "noScan", "sceneOpen", "sceneRename", "sceneCopy", "sceneDel", "scanHelp", "demoScene"]);
+const HOME = new Set(["home", "homeClose", "upload", "uploadDemo", "openProject", "noScan", "sceneOpen", "sceneRename", "sceneCopy", "sceneDel", "scanHelp", "demoScene", "share", "adopt"]);
 const PHOTO = /^(foto[A-Z]|photo(New|Here)$|ai(Edit|Object)$)/;
 const tables = A => [...A.sel].map(i => A.store.item(i)).filter(i => i && isTable(i));
 const copy = o => JSON.parse(JSON.stringify(o));

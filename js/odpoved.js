@@ -27,7 +27,10 @@
       ${when ? `<p><b>${when}</b></p>` : ""}${eve ? `<p>Pozývame vás na večernú zábavu${c.eveningFrom ? ` od <b>${esc(c.eveningFrom)}</b>` : ""}</p>${c.venue ? `<p>Miesto: ${esc(c.venue)}</p>` : ""}`
         : `${c.ceremony ? `<p>Obrad: ${esc(c.ceremony)}</p>` : ""}${c.venue ? `<p>Hostina: ${esc(c.venue)}</p>` : ""}`}</header>`;
   }
-  function message(title, text) { box.innerHTML = `${inv ? head() : ""}<div class="card rs-msg"><h2>${title}</h2><p>${text}</p></div>`; }
+  const hostia = () => `hostia.html#k=${encodeURIComponent(token)}`; // miesto pri stole, program a fotoaparát pre hosťa s týmto odkazom
+  function message(title, text) { box.innerHTML = `${inv ? head() : ""}<div class="card rs-msg"><h2>${title}</h2><p>${text}</p></div>`; if (inv) maHostia().then(ok => { const c = box.querySelector(".rs-msg"); if (ok && c) c.insertAdjacentHTML("beforeend", `<p><a class="btn primary" href="${hostia()}">Moje miesto, program a menu</a></p>`); }); }
+  /* stránka pre hostí sa ponúkne, len keď je jej server už zapnutý */
+  const maHostia = async () => { try { return (await fetch(cfg.fn || `${cfg.url}/functions/v1/hostia`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ m: "pozvanka", k: token }) })).ok; } catch (e) { return false; } };
 
   function form(prev) {
     const a = prev || {}, byId = id => (a.people || []).find(p => p.id === id) || {};
@@ -98,6 +101,8 @@
       if (!r.body.people) throw new Error("get");
       inv = r.body;
       document.title = `Potvrdenie účasti · ${(inv.couple || {}).nameA || ""} & ${(inv.couple || {}).nameB || ""}`;
+      const den = inv.couple?.date, dnes = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Bratislava" }).format(new Date());
+      if (den && dnes >= den && await maHostia()) { location.replace(hostia()); return; } // v deň svadby a po nej rovno k miestu a albumu
       if (!inv.open) { message("Termín na odpovede uplynul", `Odpovedať sa dalo do ${fmtD(inv.deadline)}. Ak sa niečo zmenilo, ozvite sa nám, prosím, priamo.`); return; }
       form(inv.answers);
     } catch (e) { message("Pozvánku sa nepodarilo načítať", "Skontrolujte pripojenie na internet a skúste stránku obnoviť."); }

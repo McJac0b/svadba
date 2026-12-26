@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, exis
 import { dirname, join } from "node:path";
 const root = new URL("../", import.meta.url).pathname, out = process.argv[2]; if (!out) throw new Error("Chýba cieľový priečinok."); if (existsSync(out) && readdirSync(out).length) throw new Error("Priečinok musí byť prázdny.");
 const put = f => { mkdirSync(dirname(join(out, f)), { recursive: true }); copyFileSync(join(root, f), join(out, f)); }, js = d => readdirSync(join(root, d), { recursive: true }).filter(f => f.endsWith(".js")).forEach(f => put(join(d, f)));
-js("sala/js"); js("sala/vendor"); ["css/style.css", "sala/sala.css", "sala/ikony.webp"].forEach(put);
+js("sala/js"); js("sala/vendor"); put("js/riadok.js"); ["css/style.css", "sala/sala.css", "sala/ikony.webp"].forEach(put);
 /* súbory GLB tam stránka nesmie čítať, ukážkový sken je preto zabalený v skripte */
 mkdirSync(join(out, "sala/ukazka"), { recursive: true }); writeFileSync(join(out, "sala/ukazka/sken.js"), `export default "${readFileSync(join(root, "sala/ukazka/sken-ukazka.glb")).toString("base64")}";\n`);
 /* fetch na blob: a data: adresy tam nie je povolený, preto ich obslúži priamo z pamäte (textúry skenov) */

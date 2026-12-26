@@ -569,7 +569,7 @@ function renderNav() {
     + `<button type="button" data-act="more" aria-haspopup="dialog" ${inMore ? 'aria-current="page"' : ""}>${ICON.more}<span>Viac</span></button>`;
   if (renderNav.bar !== bar) { $("tabbar").innerHTML = bar; renderNav.bar = bar; }  // bez zbytočného prekreslenia (iPhone lištu inak na chvíľu skryje)
   // 3D sála je vlastná stránka, aby sa 3D knižnice načítali až po jej otvorení
-  $("nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</a>${k === "stoly" ? `<a href="sala.html">3D sála</a>` : ""}`).join("");
+  $("nav").innerHTML = TABS.map(([k, l]) => `<a href="#${k}" ${k === t ? 'aria-current="page"' : ""}>${l}${counts[k] ? `<span class="cnt">${counts[k]}</span>` : ""}</a>${k === "stoly" ? `<a href="sala.html">3D sála</a><a href="pre-hosti.html">Pre hostí</a>` : ""}`).join("");
 }
 /* Mobil: v hlavičke obrazovky ostane len hlavné tlačidlo (primárne alebo prvé „+ …“), ostatné sú v menu „⋯“. */
 function compactHead() {

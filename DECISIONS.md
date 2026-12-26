@@ -48,3 +48,28 @@
 33. **Rozpoznanie fotky, slovné úpravy a predmety cez Claude fungujú len na stránke v Claude** a len po kliknutí. Vtedy sa fotka alebo rozloženie odošle Claude na účet používateľa. Mená hostí sa neposielajú. Na bežnom webe tieto tlačidlá nie sú a nič sa neodosiela.
 34. **Odpoveď od Claude sa berie ako nedôveryhodný vstup**: prejde rovnakou kontrolou ako súbor projektu, neznáme príkazy sa zahodia a celá úprava je jeden krok späť.
 35. **Stránka v Claude je kópia, ktorú pripraví `tools/claude-stranka.mjs`.** Má vlastné úložisko a s plánovačom na webe ani so Supabase nie je prepojená. Hostia sa prenášajú súborom zálohy, z ktorého si nechá len mená, účasť a stoly.
+36. **Spoločná je vždy jedna scéna a zdieľa sa až po kliknutí na „Zdieľať“.** Nič sa neodošle samo a ostatné scény ostávajú v prehliadači. Druhé zariadenie ju otvorí ako novú scénu, takže sa nič neprepíše.
+37. **Súbeh úprav:** zmeny rôznych predmetov sa spoja. Pri tom istom predmete platí neskoršia zmena a používateľ dostane správu. Steny, dvere a okná sa berú vždy ako celok.
+38. **Skeny, fotky stien a nastavenia zobrazenia sa neposielajú**, v spoločnom riadku nie sú ani mená.
+
+## Svadba pre hostí
+
+39. **Jedna funkcia `hostia` a samostatné tabuľky.** Doterajšie funkcie ani tabuľky sa nemenia. Pravidlá sú v `js/hostia/jadro.js`, z neho sa vygeneruje súbor na nasadenie, a tie isté pravidlá používa aj ukážka bez servera.
+40. **Zámok drží databáza podľa svojich hodín.** Tabuľky aj súbory sú zavreté pre hostí aj pre váš spoločný účet. Obsah vydá až po termíne, takže nepomôže posunúť čas v mobile, poznať adresu ani volať server priamo.
+41. **Šifrovanie nie je**, podľa zadania. Kto má vlastnícky prístup do Supabase (vy), technicky vidí súbory v správe projektu. V aplikácii ich nevidíte.
+42. **Bez dátumu svadby ostáva všetko zamknuté.** Termín odhalenia skôr než v deň svadby platí iba v skúšobnom režime, ktorý sa v deň svadby sám vypne.
+43. **Vy dvaja vidíte zábery 2 hodiny pred hosťami**, teda od 10:00. Ak nespravíte nič, o 12:00 sa zverejnia samy.
+44. **Odkazy na prvé výročie nemajú zadné dvierka.** Do výročia vidíte len ich počet. Riziko: projekt Supabase musí dovtedy existovať. Bezplatný sa pri nečinnosti pozastaví, preto ho treba občas otvoriť alebo obnoviť.
+45. **Oneskorené fotky sa prijmú ešte 7 dní po odhalení.** Mobil bez signálu tak nepríde o nič. Fotiť sa dá od začiatku dňa svadby.
+46. **Spoločný QR ukáže iba miesto a program.** Menu a ubytovanie vidí hosť len cez osobný odkaz. Cez spoločný QR sa dá vybrať aj cudzie meno, overiť sa to bez hesla nedá. Preto tam nič súkromné nie je a cudziu fotku takto zmazať nejde.
+47. **Limity sú hlavne na zariadenie.** 20 hľadaní za 10 minút na mobil, spoločný strop pre celú Wi-Fi je taký vysoký, že naň 100 hostí nenarazí.
+48. **Vchod sú najširšie dvere v rozložení sály.** Bez dverí sa použije stred najdlhšej steny. Cesta obchádza stoly a drží sa od stien.
+49. **Bez zdieľanej sály z 3D sa ukáže orientačná mapa** podľa plánu v plánovači a stránka to povie.
+50. **3D sa pustí iba tam, kde ho mobil zvládne.** Inak, a pri vypnutých animáciách v systéme, je kreslená mapa s cestou. Mapa je vidno hneď, 3D sa načíta nad ňou.
+51. **Hosťom tykáme**, vám dvom vykáme.
+52. **Body v hre stolov: 100 za správnu odpoveď,** rýchlosť sa neráta. Skóre stola je priemer tých, čo hrali, takže malý stôl nie je v nevýhode. Odpoveď sa nedá zmeniť a správna sa do mobilov pošle až po vyhodnotení.
+53. **Stena nikdy nedostane fotky ani odkazy,** ani po odhalení. Server jej posiela len program, hru a počty.
+54. **Vyvolaný album platí jeden odkaz naveky, adresy súborov nie.** Platia hodinu a mobil si pýta nové.
+55. **Knižnica na QR kódy je súčasťou repozitára** (qrcode-generator, MIT), nič sa neťahá z cudzej adresy.
+56. **Z prekvapení je hotová svetelná vlna,** ostatné sú v `IDEAS.md`.
+57. **Synchronizácia si po pripojení dočíta stav.** Zmena uložená v okamihu, keď sa druhé zariadenie ešte pripájalo, k nemu predtým prišla až po prepnutí okna.

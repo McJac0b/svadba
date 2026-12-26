@@ -14,6 +14,7 @@ import { Assets } from "./assets.js";
 import { renderPanel, renderInspector, renderTop, panelAction, panelChange } from "./panels.js";
 import { Scenes } from "./scenes.js";
 import { showHome, hideHome, isHome, homeAction, wizDone, initDrop } from "./home.js";
+import { initShared } from "./spolocna.js";
 import { ensureScan, scanClick, scanTool, buildObstacles } from "./scanflow.js";
 
 export const DEMO = /[?&]ukazka\b/.test(location.search);
@@ -54,7 +55,7 @@ export function sync({ content = true } = {}) {
 }
 export function recheck() { A.problems = runChecks(A.p, A.all, A.planner, A.p.view === "room" && !scanBase(A.p) ? null : A.grid); }
 export function renderAll() { renderTop(A); renderPanel(A); renderInspector(A); if (innerWidth <= 900 && !g?.moved) A.pads?.(); }
-store.on(i => { if (i.saved) { if (store.isNew && !A.job) { store.isNew = false; scenes.use(scenes.active); } return renderTop(A); } if (i.same) return renderInspector(A); sync(); });
+store.on(i => { if (i.saved) { A.shared?.changed(); if (store.isNew && !A.job) { store.isNew = false; scenes.use(scenes.active); } return renderTop(A); } if (i.same) return renderInspector(A); sync(); });
 
 function drawLabels() {
   const s = A.p.settings, V = A.view, top = V.mode === "top", L = [], N = [];
@@ -197,7 +198,7 @@ function snap(L, start, dx, dz, free) {
 }
 
 /* ---------- myš a dotyk ---------- */
-let g = null, lastCheck = 0; const touches = new Set();
+let g = null, lastCheck = 0; A.dragging = () => !!g; const touches = new Set();
 function hitItem(e) {
   const V = A.view, L = A.all.map(it => { const t = TYPES[it.type], h = heightOf(it, A.p.room.height), y = it.y || 0; return { id: it.id, shape: t.table ? zoneShape(it, seatsOf(it, A.planner)) : t.hang ? rect(it.x, it.z, it.w, Math.max(0.35, it.d), it.rot) : it.type === "drape" ? rect(it.x, it.z, it.w, 0.3, it.rot) : bodyShape(it), y0: t.hang ? h - 0.35 : y, y1: y + Math.max(h, 0.03), back: (V.mode === "top" ? (t.hang && it.d < 1 ? -200 : 0) : 0) + (t.hang && it.d >= 1 ? 300 : 0) + (t.flat ? 0.5 : t.platform ? 0.2 : 0) }; });
   return V.hitShapes(e.clientX, e.clientY, L)?.id || null;
@@ -318,7 +319,7 @@ async function start() {
   V.frame(A.p.room.corners); sync(); if (innerWidth <= 900) document.body.classList.remove("panel-open"); document.fonts?.ready.then(() => drawLabels());
   if (store.loadError) say("Projekt sa nedal načítať", `${store.loadError} Pôvodné dáta som odložil a začínate s prázdnou sálou.`);
   A.wizDone = s => wizDone(A, s); A.homeAction = (a, d) => homeAction(A, a, d); initDrop(A); if (store.isNew && !DEMO) await showHome(A);
-  files.prune(new Set([...store.files(), ...scenes.files()])).catch(() => { }); busy(null); document.body.classList.add("ready"); A.ready = true;
+  files.prune(new Set([...store.files(), ...scenes.files()])).catch(() => { }); busy(null); document.body.classList.add("ready"); A.ready = true; initShared(A);
 }
 export { freshProject, seatedAt };
 start();

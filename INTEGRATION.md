@@ -31,7 +31,7 @@ Prepojenie ide výhradne cez `id`. Stôl v sále má `ref = seatTables[].id`, ho
 | IndexedDB | `svadba-sala` | skeny GLB, splaty, vlastné obrázky a modely |
 | oboje | `svadba-sala-ukazka-v1`, `svadba-sala-ukazka` | to isté pre ukážku `sala.html?ukazka` |
 
-Do `svadba-planovac-v1` ani do Supabase nezapisuje nikdy. Stránka nenačítava `lock.js`, `lock-config.js` ani knižnicu Supabase.
+Do `svadba-planovac-v1` nezapisuje nikdy. Do Supabase zapíše jedinú scénu, ktorú označíte tlačidlom **Zdieľať**, a to do riadku `id = 'sala'` tabuľky `planner`. Riadok `main` nemení. Knižnicu Supabase načíta až na odomknutom zariadení.
 
 Presné miesto pri stole je iba v `svadba-sala-v1` (`seating`). `p.seat` (ku ktorému stolu hosť patrí) sa mení len v plánovači.
 

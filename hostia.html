@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+  <!-- vytvára node tools/hostia-verzia.mjs, neupravujte ručne -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Naša svadba</title>
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#fbf2f5">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='24' cy='34' r='14' fill='none' stroke='%23c4577f' stroke-width='5'/%3E%3Ccircle cx='40' cy='34' r='14' fill='none' stroke='%234f8fc0' stroke-width='5'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Mulish:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css?v=38">
+  <link rel="stylesheet" href="css/hostia.css?v=1">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./sala/vendor/three/three.module.min.js?v=1",
+      "./sala/vendor/three/three.core.min.js": "./sala/vendor/three/three.core.min.js?v=1",
+      "three/addons/utils/BufferGeometryUtils.js": "./sala/vendor/three/addons/utils/BufferGeometryUtils.js?v=1",
+      "./js/hostia/app.js": "./js/hostia/app.js?v=1",
+      "./js/hostia/boot.js": "./js/hostia/boot.js?v=1",
+      "./js/hostia/cesta.js": "./js/hostia/cesta.js?v=1",
+      "./js/hostia/foto.js": "./js/hostia/foto.js?v=1",
+      "./js/hostia/fronta.js": "./js/hostia/fronta.js?v=1",
+      "./js/hostia/galeria.js": "./js/hostia/galeria.js?v=1",
+      "./js/hostia/hra.js": "./js/hostia/hra.js?v=1",
+      "./js/hostia/jadro.js": "./js/hostia/jadro.js?v=1",
+      "./js/hostia/lista.js": "./js/hostia/lista.js?v=1",
+      "./js/hostia/mapa.js": "./js/hostia/mapa.js?v=1",
+      "./js/hostia/miesto3d.js": "./js/hostia/miesto3d.js?v=1",
+      "./js/hostia/odkaz.js": "./js/hostia/odkaz.js?v=1",
+      "./js/hostia/qr.js": "./js/hostia/qr.js?v=1",
+      "./js/hostia/spolu.js": "./js/hostia/spolu.js?v=1",
+      "./js/hostia/sprava.js": "./js/hostia/sprava.js?v=1",
+      "./js/hostia/starejsi.js": "./js/hostia/starejsi.js?v=1",
+      "./js/hostia/stena.js": "./js/hostia/stena.js?v=1",
+      "./js/hostia/ukazka-data.js": "./js/hostia/ukazka-data.js?v=1",
+      "./js/hostia/ukazka-foto.js": "./js/hostia/ukazka-foto.js?v=1",
+      "./js/hostia/ukazka.js": "./js/hostia/ukazka.js?v=1",
+      "./js/hostia/vlna.js": "./js/hostia/vlna.js?v=1",
+      "./js/hostia/zip.js": "./js/hostia/zip.js?v=1",
+      "./js/riadok.js": "./js/riadok.js?v=1",
+      "./sala/js/autolayout.js": "./sala/js/autolayout.js?v=1",
+      "./sala/js/catalog.js": "./sala/js/catalog.js?v=1",
+      "./sala/js/checks.js": "./sala/js/checks.js?v=1",
+      "./sala/js/geom.js": "./sala/js/geom.js?v=1",
+      "./sala/js/planner.js": "./sala/js/planner.js?v=1",
+      "./sala/js/project.js": "./sala/js/project.js?v=1",
+      "./sala/js/scanmath.js": "./sala/js/scanmath.js?v=1"
+    }
+  }
+  </script>
+  <link rel="modulepreload" href="js/hostia/boot.js?v=1">
+  <link rel="modulepreload" href="js/hostia/spolu.js?v=1">
+  <link rel="modulepreload" href="js/hostia/app.js?v=1">
+  <link rel="modulepreload" href="js/hostia/cesta.js?v=1">
+  <link rel="modulepreload" href="js/hostia/mapa.js?v=1">
+  <link rel="modulepreload" href="js/hostia/foto.js?v=1">
+  <link rel="modulepreload" href="js/hostia/odkaz.js?v=1">
+  <link rel="modulepreload" href="js/hostia/hra.js?v=1">
+  <link rel="modulepreload" href="js/hostia/galeria.js?v=1">
+  <link rel="modulepreload" href="js/hostia/vlna.js?v=1">
+  <link rel="modulepreload" href="js/hostia/fronta.js?v=1">
+  <link rel="modulepreload" href="sala/js/catalog.js?v=1">
+  <link rel="modulepreload" href="sala/js/geom.js?v=1">
+  <link rel="modulepreload" href="sala/js/project.js?v=1">
+</head>
+<body>
+  <div id="hostia"></div>
+  <noscript>Táto stránka potrebuje zapnutý JavaScript.</noscript>
+  <script src="js/lock-config.js?v=38"></script>
+  <script type="module">import { boot } from "./js/hostia/boot.js"; boot("app");</script>
+</body>
+</html>

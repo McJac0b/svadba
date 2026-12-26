@@ -11,3 +11,5 @@ Všetky dovoľujú komerčné použitie s ponechaním textu licencie.
 3D modely (stoly, stoličky, riad, kvety, výzdoba), textúry a ukážkový sken vznikajú vlastným kódom v tomto repozitári. Žiadny cudzí model, obrázok ani zvuk tu nie je.
 
 Písma Mulish a Cormorant Garamond (SIL Open Font License 1.1) načítava z Google Fonts už hlavná stránka, súbory v repozitári nie sú.
+
+- **qrcode-generator 1.4.4** (`js/hostia/qr.js`): Copyright (c) 2009 Kazuhiko Arase, licencia MIT, https://github.com/kazuhikoarase/qrcode-generator. Plné znenie pôvodnej hlavičky je v súbore.

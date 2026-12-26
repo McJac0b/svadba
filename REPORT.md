@@ -75,7 +75,7 @@ Ak niečo zlyhá, pošlite mi text chyby a veľkosť súboru. Sken do repozitár
 
 ## Návrh synchronizácie dvoch zariadení
 
-Nič z toho nie je naprogramované.
+Hotové sú body 1 až 4 a 6 (tlačidlo **Zdieľať** pri názve sály, `js/riadok.js` a `sala/js/spolocna.js`). Skeny (bod 5) sa neprenášajú.
 
 1. **Rozloženie** (bežne desiatky kB, bez mien a bez skenov) uložiť do existujúcej tabuľky `planner` ako **nový riadok `id = 'sala'`**. Stav plánovača v riadku `main` sa tak nemení. Prístupové pravidlá sú rovnaké; treba overiť, či história a upozornenia nepočítajú len s riadkom `main`.
 2. **Zápis s verziou:** `update … where id = 'sala' and version = N`, tak ako plánovač. Ak neprejde, načítať nový stav a zlúčiť.

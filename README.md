@@ -97,6 +97,8 @@ Aby ste plánovač upravovali dvaja z rôznych zariadení, dáta sa ukladajú do
 
 **Online odpovede hostí:** spustite `supabase/rsvp.sql` a nasaďte funkciu `rsvp` (obsah `supabase/functions/rsvp/index.ts`, **Verify JWT** vypnuté). V záložke Hostia potom **Odkazy na odpoveď** vytvorí každej pozvánke osobný odkaz (Kopírovať / Poslať) a **QR kódy na tlač**. Hosť na `odpoved.html` vidí len svoju pozvánku a potvrdí účasť, menu, alergie, alkohol, ubytovanie a odvoz do mesiaca pred svadbou; odpoveď sa sama zapíše do Hostí.
 
+**Svadba pre hostí** (miesto pri stole, fotoaparát, odkazy, hra stolov, živá stena): spustite `supabase/hostia.sql` a nasaďte funkciu `hostia` (obsah `supabase/functions/hostia/index.ts`, **Verify JWT** vypnuté). Nastavuje sa v plánovači cez **Pre hostí**. Podrobný postup, skúška na mobile a výpočet miesta sú v `UKAZKA.md`.
+
 **Zmena kódu:** v Supabase zmeňte secret `UNLOCK_PIN`. Zapamätané zariadenia ostanú odomknuté.
 
 **Zmena hesla spoločného účtu a odhlásenie všetkých zariadení** (SQL Editor, doplňte e-mail a nové heslo, potom ho zmeňte aj v secrete `PLANNER_PASSWORD`):
@@ -123,6 +125,9 @@ supabase/history.sql – história verzií a obnovenie staršieho stavu
 supabase/storage.sql – úložisko príloh (fotky a PDF)
 supabase/notify.sql – zariadenia s upozorneniami a hodinové spúšťanie
 supabase/rsvp.sql – pozvánky a odpovede hostí
+supabase/hostia.sql – tabuľky, zámok a úložisko pre stránku pre hostí
+supabase/functions/hostia/index.ts – stránka pre hostí (Edge Function, generuje ju tools/hostia-funkcia.mjs z js/hostia/jadro.js)
+hostia.html, stena.html, starejsi.html, pre-hosti.html – stránky pre hostí, stenu, starejšieho a vás dvoch (generuje ich tools/hostia-verzia.mjs)
 supabase/functions/rsvp/index.ts – odpovede hostí cez osobný odkaz (Edge Function)
 odpoved.html, js/odpoved.js – stránka, kde hosť potvrdí účasť
 supabase/functions/notify/index.ts – upozornenia na telefón (Edge Function)
