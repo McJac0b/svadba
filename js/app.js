@@ -972,24 +972,29 @@ function invitePayload(g) {
   return { token: g.rsvpToken, guest_id: g.id, title: g.name || "Pozvánka", people: g.people.map((p, i) => ({ id: p.id, name: personName(g, p, i) || `Hosť ${i + 1}`, kid: !!p.kid })),
     deadline: rsvpDeadline(), couple: { nameA: nameA(), nameB: nameB(), date: st.date || "", time: st.time || "", ceremony: st.ceremony || "", venue: st.venue || "", ...(isEve(g) ? { evening: true, eveningFrom: eveFrom() } : {}) } };
 }
-// zverejniť zmenené pozvánky (a zmazať tie, ktorých pozvánka už neexistuje)
+// zverejniť zmenené pozvánky a zmazať tie, ktorých pozvánka už neexistuje
+// „svadba-odkazy“ = čo toto zariadenie naposledy zverejnilo
 let rsvpPubTimer;
 const publishInvitesSoon = () => { clearTimeout(rsvpPubTimer); rsvpPubTimer = setTimeout(publishInvites, 5000); };
 async function publishInvites() {
   if (!sync.client || !S.guests.some(g => g.rsvpToken)) return true;
   let pub = {}; try { pub = JSON.parse(localStorage.getItem("svadba-odkazy") || "{}"); } catch (e) { }
-  const rows = S.guests.filter(g => g.rsvpToken).map(invitePayload);
-  const changed = rows.filter(r => pub[r.token] !== JSON.stringify(r));
+  const { data, error } = await sync.client.from("rsvp_invites").select("token, guest_id");
+  const rows = S.guests.filter(g => g.rsvpToken).map(invitePayload), edited = r => pub[r.token] !== JSON.stringify(r);
+  if (error) return !rows.some(edited);
+  const live = new Set(data.map(r => r.token)), keep = new Set(rows.map(r => r.token)), mine = new Map(S.guests.map(g => [g.id, g.rsvpToken]));
+  const deleted = new Set((S.log || []).filter(l => l.col === "guests" && l.act === "del").map(l => l.item));
+  // so zmazaným odkazom zanikne aj odpoveď hosťa, preto sa maže len:
+  // starý odkaz pozvánky, ktorá má už iný, a odkaz pozvánky, o ktorej vieme, že bola zmazaná (neznámu mohol práve pridať partner)
+  const gone = data.filter(r => !keep.has(r.token) && (mine.has(r.guest_id) ? mine.get(r.guest_id) : pub[r.token] || deleted.has(r.guest_id))).map(r => r.token);
+  if (gone.length) { const { error } = await sync.client.from("rsvp_invites").delete().in("token", gone); if (error) return false; }
+  // v databáze môže chýbať aj nezmenená pozvánka: bola zmazaná a potom obnovená z histórie alebo zo zálohy
+  const changed = rows.filter(r => !live.has(r.token) || edited(r));
   if (changed.length) {
     const { error } = await sync.client.from("rsvp_invites").upsert(changed.map(r => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: "token" });
     if (error) return false;
-    changed.forEach(r => { pub[r.token] = JSON.stringify(r); });
   }
-  const { data } = await sync.client.from("rsvp_invites").select("token");
-  const keep = new Set(rows.map(r => r.token));
-  const gone = (data || []).map(r => r.token).filter(t => !keep.has(t));
-  if (gone.length) await sync.client.from("rsvp_invites").delete().in("token", gone);
-  try { localStorage.setItem("svadba-odkazy", JSON.stringify(pub)); } catch (e) { }
+  try { localStorage.setItem("svadba-odkazy", JSON.stringify(Object.fromEntries(rows.map(r => [r.token, JSON.stringify(r)])))); } catch (e) { }
   return true;
 }
 // prevziať nové odpovede hostí do Hostí
@@ -1034,10 +1039,16 @@ function unansweredCard() {
 }
 async function rsvpLinks() {
   if (!sync.client) { toast("Odkazy pre hostí fungujú len s pripojením k spoločnej databáze."); return; }
-  let added = 0;
-  S.guests.forEach(g => { if (!g.rsvpToken) { g.rsvpToken = newToken(); added++; } });
-  if (added) save();
   historyShell(`<p class="muted">Načítavam…</p>`); $("modalTitle").textContent = "Odkazy na odpoveď";
+  if (S.guests.some(g => !g.rsvpToken)) {
+    // po návrate k staršiemu stavu môže mať pozvánka odkaz už rozdaný, vtedy ostane ten istý
+    const { data, error } = await sync.client.from("rsvp_invites").select("token, guest_id");
+    if (!modalOpen) return;
+    if (error) { $("modal").querySelector("p").outerHTML = `<p class="err">Nové odkazy sa nepodarilo vytvoriť. Skontrolujte pripojenie a či je v Supabase spustený súbor supabase/rsvp.sql.</p>`; return; }
+    const old = new Map(data.map(r => [r.guest_id, r.token]));
+    S.guests.forEach(g => { if (!g.rsvpToken) g.rsvpToken = old.get(g.id) || newToken(); });
+    save();
+  }
   const ok = await publishInvites();
   if (!modalOpen) return;
   if (!ok) { $("modal").querySelector("p").outerHTML = `<p class="err">Odkazy sa nepodarilo zverejniť. Je v Supabase spustený súbor supabase/rsvp.sql?</p>`; return; }
@@ -1977,7 +1988,7 @@ async function restoreVersion(id, when) {
   if (sync.dirty || sync.pushing) { toast("Ešte sa ukladajú posledné zmeny. Skúste o chvíľu."); return; }
   const { error } = await sync.client.rpc("planner_restore", { hist_id: Number(id) });
   if (error) { toast("Obnovenie zlyhalo. Skontrolujte pripojenie a skúste znova."); return; }
-  closeModal(); await pull();
+  closeModal(); await pull(); publishInvitesSoon();
   toast(`Obnovené do stavu z ${when}`);
 }
 
