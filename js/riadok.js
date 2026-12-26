@@ -45,7 +45,9 @@ export class Riadok {
   }
   listen() {
     if (this.on) return; this.on = true;
-    this.ch = this.client.channel("riadok-" + this.id).on("postgres_changes", { event: "*", schema: "public", table: "planner", filter: `id=eq.${this.id}` }, p => { if (p.new?.version !== this.version && !this.busy) this.pull(); }).subscribe();
+    const dobeh = () => { if (!this.busy && !this.dirty) this.pull(); }; // čo pribudlo, kým sa spojenie otváralo alebo bolo prerušené
+    this.ch = this.client.channel("riadok-" + this.id).on("postgres_changes", { event: "*", schema: "public", table: "planner", filter: `id=eq.${this.id}` }, p => { if (p.new?.version !== this.version && !this.busy) this.pull(); })
+      .on("system", {}, p => { if (p?.status === "ok") dobeh(); }).subscribe(s => { if (s === "SUBSCRIBED") dobeh(); });
     this.vis = () => { if (document.visibilityState === "visible") this.pull(); }; this.net = () => { this.dirty ? this.push() : this.pull(); }; document.addEventListener("visibilitychange", this.vis); window.addEventListener("online", this.net);
   }
   stop() { clearTimeout(this.timer); this.dead = true; if (this.on) { document.removeEventListener("visibilitychange", this.vis); window.removeEventListener("online", this.net); this.client.removeChannel(this.ch); } }

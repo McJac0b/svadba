@@ -4,6 +4,8 @@
 
 Ukážka nepotrebuje databázu. Hostia, stoly aj fotky sú vymyslení a všetko ostáva vo vašom prehliadači. Kým zmeny nie sú v `main`, otvorte ju cez odkaz, ktorý ste dostali v chate. Po zlúčení bude na `https://mcjac0b.github.io/svadba/hostia.html?ukazka`.
 
+V ukážke cez Claude nefunguje priamy fotoaparát (ponúkne sa ten v mobile), nahrávanie hlasu, sťahovanie, tlač ani režim offline. Na nasadenej stránke tieto obmedzenia nie sú.
+
 Úplne hore je tmavý pás **Ukážka**. Ťuknutím naň zmeníte čas a to, kto sa pozerá: Hosť, Starejší, Živá stena alebo My dvaja.
 
 | Minúta | Čo spraviť | Čo uvidíte |

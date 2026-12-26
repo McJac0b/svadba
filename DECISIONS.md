@@ -72,3 +72,4 @@
 54. **Vyvolaný album platí jeden odkaz naveky, adresy súborov nie.** Platia hodinu a mobil si pýta nové.
 55. **Knižnica na QR kódy je súčasťou repozitára** (qrcode-generator, MIT), nič sa neťahá z cudzej adresy.
 56. **Z prekvapení je hotová svetelná vlna,** ostatné sú v `IDEAS.md`.
+57. **Synchronizácia si po pripojení dočíta stav.** Zmena uložená v okamihu, keď sa druhé zariadenie ešte pripájalo, k nemu predtým prišla až po prepnutí okna.
