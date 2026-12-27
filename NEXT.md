@@ -23,6 +23,7 @@ Potrebujú lokálnu Supabase v priečinku `SUPA_DIR` a Deno; tie s príponou `.m
 
 - `node --test tests/hostia-logika.test.mjs`: cesty, susedia, úlohy, kvíz, verzie
 - `node tests/hostia-api.cjs`: funkcia a databáza, zámok, limity, súkromie
+- `node tests/uprava-hosti.cjs`: odpoveď hosťa a naša úprava pozvánky si nezmažú údaje
 - `node tests/hostia-web.cjs`: celý večer v prehliadači, offline, posunuté hodiny, odhalenie
 - `node tests/hostia-ukazka.cjs`: ukážka bez servera v každom čase
 
