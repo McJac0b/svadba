@@ -12,15 +12,16 @@ async function stav() {
   // stoly plánovača na miesta zo sály
   const free = p.items.filter(i => i.type === "round" || i.type === "head"); s.seatTables.forEach((t, i) => { const it = p.items.find(x => x.ref === t.id) || free.find(x => !x.ref); if (it) it.ref = t.id; }); return { main: s, sala: JSON.parse(JSON.stringify(pack(p))) };
 }
-const hostia = (x = {}) => ({ v: 1, skuska: false, odhalenie: "", kluce: KL, ...x });
+/* všetky časti zapnuté, aby sa skúšali aj tie, ktoré sú štandardne vypnuté; VRECKO = nastavenie, s ktorým stránka naozaj príde */
+const hostia = (x = {}) => ({ v: 2, skuska: false, odhalenie: "", kluce: KL, casti: { otazky: true, miesto: true, program: true, hra: true, vlna: true, qr: true }, ...x, foto: { pocet: 15, uloh: 5, ...x.foto } }), VRECKO = (x = {}) => ({ v: 2, skuska: false, odhalenie: "", kluce: KL, casti: { otazky: true }, ...x });
 async function priprav(nast = {}) { await T.databaza(["schema", "unlock", "history", "storage", "hostia"]); await admin.storage.emptyBucket("svadba-tajne"); /* súbory po predošlom teste; len lokálna databáza */ const s = await stav(); await admin.from("planner").insert([{ id: "main", data: s.main }, { id: "sala", data: s.sala }, { id: "hostia", data: hostia(nast) }]); return s; }
 let verzia = 1; const nastav = async (id, data) => { verzia++; const { error } = await admin.from("planner").upsert({ id, data, version: verzia }); if (error) throw error; };
 /* funkcia presne v podobe, v akej sa nasadí */
 async function funkcia(origin = "", meno = "hostia") {
-  const port = 9100 + Math.floor(Math.random() * 500), DENO = process.env.DENO || T.path.join(T.DIR, "../deno/node_modules/.bin/deno"), d = T.spawn(DENO, ["run", "-A", "--no-lock", T.path.join(T.ROOT, `supabase/functions/${meno}/index.ts`)], { env: { ...process.env, DENO_NO_UPDATE_CHECK: "1", DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: cfg.API_URL, SUPABASE_SERVICE_ROLE_KEY: cfg.SERVICE_ROLE_KEY, HOSTIA_TEST_ORIGIN: origin }, stdio: ["ignore", "ignore", "pipe"] }); let log = ""; d.stderr.on("data", b => log += b);
+  const port = 9100 + Math.floor(Math.random() * 500), DENO = process.env.DENO || T.path.join(T.DIR, "../deno/node_modules/.bin/deno"), d = T.spawn(DENO, ["run", "-A", "--no-lock", (meno === "hostia" && process.env.FUNKCIA) || T.path.join(T.ROOT, `supabase/functions/${meno}/index.ts`)], { env: { ...process.env, DENO_NO_UPDATE_CHECK: "1", DENO_SERVE_ADDRESS: `tcp:127.0.0.1:${port}`, SUPABASE_URL: cfg.API_URL, SUPABASE_SERVICE_ROLE_KEY: cfg.SERVICE_ROLE_KEY, HOSTIA_TEST_ORIGIN: origin }, stdio: ["ignore", "ignore", "pipe"] }); let log = ""; d.stderr.on("data", b => log += b);
   const url = `http://127.0.0.1:${port}`; for (let i = 0; i < 100; i++) { try { await fetch(url, { method: "OPTIONS" }); break; } catch (e) { await wait(200); } }
   const call = async (m, body = {}, o = {}) => { let init = { method: "POST", headers: { "x-forwarded-for": o.ip || "10.1.1.1", ...(o.auth ? { authorization: `Bearer ${o.auth}` } : {}) } }; if (o.subor) { const f = new FormData(); f.set("json", JSON.stringify({ m, ...body })); f.set("subor", new Blob([o.subor])); if (o.nahlad) f.set("nahlad", new Blob([o.nahlad])); init.body = f; } else { init.headers["content-type"] = "application/json"; init.body = JSON.stringify({ m, ...body }); } const r = await fetch(url, init); return { status: r.status, ...await r.json() }; };
   return { url, call, log: () => log, stop: () => d.kill() };
 }
 const JPG = (n = 3000, z = 1) => { const b = new Uint8Array(n).fill(z); b.set([0xff, 0xd8, 0xff, 0xe0]); return b; };
-module.exports = { ...T, KL, DEN, iso, stav, hostia, priprav, nastav, funkcia, JPG };
+module.exports = { ...T, KL, DEN, iso, stav, hostia, VRECKO, priprav, nastav, funkcia, JPG };

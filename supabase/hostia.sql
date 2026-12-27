@@ -36,6 +36,11 @@ create table if not exists public.hostia_pesnicky (
 create table if not exists public.hostia_stav (id text primary key, data jsonb not null, verzia integer not null default 1);
 insert into public.hostia_stav (id, data) values ('main', '{}') on conflict do nothing;
 
+-- Čo vzniklo v skúšobnom režime, dá sa pred svadbou jedným tlačidlom vymazať; ostatné odkazy a tipy z domu ostanú.
+alter table public.hostia_zabery add column if not exists skuska boolean not null default false;
+alter table public.hostia_odpovede add column if not exists skuska boolean not null default false;
+alter table public.hostia_pesnicky add column if not exists skuska boolean not null default false;
+
 do $$ declare t text; begin
   foreach t in array array['hostia_relacie', 'hostia_pokusy', 'hostia_zabery', 'hostia_odpovede', 'hostia_pesnicky', 'hostia_stav'] loop
     execute format('alter table public.%I enable row level security', t);
@@ -92,8 +97,8 @@ begin
   end if;
   select count(*) into n from hostia_zabery where osoba = z->>'osoba' and (druh = 'foto') = (z->>'druh' = 'foto');
   if n >= najviac then return jsonb_build_object('chyba', 'plno'); end if;
-  insert into hostia_zabery (id, relacia, osoba, meno, stol, stol_nazov, druh, pre, uloha, uloha_text, obsah, subor, nahlad, typ, velkost, trvanie, hotovo)
-    values ((z->>'id')::uuid, z->>'relacia', z->>'osoba', z->>'meno', z->>'stol', z->>'stol_nazov', z->>'druh', z->>'pre', z->>'uloha', z->>'uloha_text', z->>'obsah', z->>'subor', z->>'nahlad', z->>'typ', coalesce((z->>'velkost')::integer, 0), (z->>'trvanie')::integer, z->>'druh' = 'text');
+  insert into hostia_zabery (id, relacia, osoba, meno, stol, stol_nazov, druh, pre, uloha, uloha_text, obsah, subor, nahlad, typ, velkost, trvanie, skuska, hotovo, vznik)
+    values ((z->>'id')::uuid, z->>'relacia', z->>'osoba', z->>'meno', z->>'stol', z->>'stol_nazov', z->>'druh', z->>'pre', z->>'uloha', z->>'uloha_text', z->>'obsah', z->>'subor', z->>'nahlad', z->>'typ', coalesce((z->>'velkost')::integer, 0), (z->>'trvanie')::integer, coalesce((z->>'skuska')::boolean, false), z->>'druh' = 'text', now() - make_interval(secs => least(greatest(coalesce((z->>'vek')::integer, 0), 0), 129600)));  -- čas odfotenia, aj keď sa záber odoslal neskôr
   return jsonb_build_object('ok', true, 'hotovo', z->>'druh' = 'text', 'subor', z->>'subor', 'nahlad', z->>'nahlad');
 end $$;
 
@@ -126,10 +131,27 @@ language sql stable security definer set search_path = public as $$
     'casy', (select to_jsonb(c) from hostia_casy() c),
     'stav', (select data from st),
     'pocty', (select jsonb_build_object('foto', count(*) filter (where druh = 'foto'), 'odkazy', count(*) filter (where druh <> 'foto'), 'kapsula', count(*) filter (where pre = 'vyrocie'), 'velkost', coalesce(sum(velkost), 0)) from hostia_zabery where hotovo),
-    'moje', (select jsonb_build_object('foto', count(*) filter (where druh = 'foto'), 'odkazy', count(*) filter (where druh <> 'foto'), 'ulohy', coalesce(jsonb_agg(uloha) filter (where uloha is not null), '[]')) from hostia_zabery where osoba = (select osoba from rel)),
+    'moje', (select jsonb_build_object('foto', count(*) filter (where druh = 'foto'), 'odkazy', count(*) filter (where druh <> 'foto'), 'ulohy', coalesce(jsonb_agg(uloha) filter (where uloha is not null), '[]')) from hostia_zabery where osoba = (select osoba from rel))
+      || jsonb_build_object('tipy', (select coalesce(jsonb_object_agg(otazka, volba), '{}') from hostia_odpovede where kolo = 0 and osoba = (select osoba from rel)), 'pesnicky', (select count(*) from hostia_pesnicky where osoba = (select osoba from rel))),
     'poradie', hostia_poradie((select kolo from k)),
     'hlasov', (select count(*) from hostia_odpovede where kolo = (select kolo from k) and otazka = (select ot from k)),
     'volba', (select volba from hostia_odpovede where kolo = (select kolo from k) and otazka = (select ot from k) and osoba = (select osoba from rel)));
+$$;
+
+-- Tipy z domu (kolo 0): { osoba: { otázka: voľba } }.
+create or replace function public.hostia_tipy() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(osoba, t), '{}') from (select osoba, jsonb_object_agg(otazka, volba) t from hostia_odpovede where kolo = 0 group by osoba) x;
+$$;
+
+-- Prehľad pre vás dvoch: kto otvoril stránku, koľko poslal odkazov a či tipoval. Žiadny obsah.
+create or replace function public.hostia_prehlad() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(osoba, jsonb_build_object('o', o, 'z', z, 't', t)), '{}') from (
+    select osoba, bool_or(o) o, sum(z) z, bool_or(t) t from (
+      select osoba, true o, 0 z, false t from hostia_relacie where osoba is not null
+      union all select osoba, true, 1, false from hostia_zabery where hotovo and druh <> 'foto'
+      union all select osoba, true, 0, true from hostia_odpovede where kolo = 0) a group by osoba) b;
 $$;
 
 -- Zmena stavu kvízu a svetelnej vlny; prejde, len ak ho medzitým nezmenil niekto iný.
@@ -138,7 +160,7 @@ language plpgsql security definer set search_path = public as $$
 begin update hostia_stav set data = novy, verzia = verzia + 1 where id = 'main' and data = stary; return found; end $$;
 
 do $$ declare f text; begin
-  foreach f in array array['hostia_casy()', 'hostia_obsah(text)', 'hostia_pridaj(jsonb, integer)', 'hostia_limit(text, text, integer, integer)', 'hostia_poradie(integer)', 'hostia_kontext(text)', 'hostia_stav_zmen(jsonb, jsonb)'] loop
+  foreach f in array array['hostia_casy()', 'hostia_obsah(text)', 'hostia_pridaj(jsonb, integer)', 'hostia_limit(text, text, integer, integer)', 'hostia_poradie(integer)', 'hostia_tipy()', 'hostia_prehlad()', 'hostia_kontext(text)', 'hostia_stav_zmen(jsonb, jsonb)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

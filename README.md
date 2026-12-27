@@ -97,7 +97,7 @@ Aby ste plánovač upravovali dvaja z rôznych zariadení, dáta sa ukladajú do
 
 **Online odpovede hostí:** spustite `supabase/rsvp.sql` a nasaďte funkciu `rsvp` (obsah `supabase/functions/rsvp/index.ts`, **Verify JWT** vypnuté). V záložke Hostia potom **Odkazy na odpoveď** vytvorí každej pozvánke osobný odkaz (Kopírovať / Poslať) a **QR kódy na tlač**. Hosť na `odpoved.html` vidí len svoju pozvánku a potvrdí účasť, menu, alergie, alkohol, ubytovanie a odvoz do mesiaca pred svadbou; odpoveď sa sama zapíše do Hostí.
 
-**Svadba pre hostí** (miesto pri stole, fotoaparát, odkazy, hra stolov, živá stena): spustite `supabase/hostia.sql` a nasaďte funkciu `hostia` (obsah `supabase/functions/hostia/index.ts`, **Verify JWT** vypnuté). Nastavuje sa v plánovači cez **Pre hostí**. Podrobný postup, skúška na mobile a výpočet miesta sú v `UKAZKA.md`.
+**Svadba pre hostí** (otázky a odkazy z domu, fotoaparát, hra na stene, album a film, ktorý sa zloží sám): spustite `supabase/hostia.sql` a nasaďte funkciu `hostia` (obsah `supabase/functions/hostia/index.ts`, **Verify JWT** vypnuté). Nastavuje sa v plánovači cez **Pre hostí**. Podrobný postup, skúška na mobile a výpočet miesta sú v `UKAZKA.md`.
 
 **Zmena kódu:** v Supabase zmeňte secret `UNLOCK_PIN`. Zapamätané zariadenia ostanú odomknuté.
 

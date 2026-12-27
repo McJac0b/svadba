@@ -73,3 +73,18 @@
 55. **Knižnica na QR kódy je súčasťou repozitára** (qrcode-generator, MIT), nič sa neťahá z cudzej adresy.
 56. **Z prekvapení je hotová svetelná vlna,** ostatné sú v `IDEAS.md`.
 57. **Synchronizácia si po pripojení dočíta stav.** Zmena uložená v okamihu, keď sa druhé zariadenie ešte pripájalo, k nemu predtým prišla až po prepnutí okna.
+58. **Svadba s mobilom vo vrecku.** Spoločný QR, miesto, program, hra v mobiloch a svetelná vlna sú vypnuté, nie zmazané. Vypnuté veci odmieta aj server. Zapnúť sa dajú v Pre hostí → Časti navyše.
+59. **Čo sa dá, presunulo sa domov:** otázky o vás, odkaz a pesnička. Na svadbe ostáva len fotoaparát.
+60. **5 záberov a 1 úloha namiesto 15 a 5.** Staré predvolené čísla sa prepnú samy, vlastné nastavenie ostane.
+61. **Fotka sa odovzdá sama po 4 sekundách,** aby hosť nemusel nič potvrdzovať. Dovtedy ju môže odfotiť znova.
+62. **Hra beží na stene, nie v mobiloch.** Ukazuje, čo hostia tipovali doma. Posúva ju starejší, klávesnica pri stene alebo beží sama. Stena dostane správnu odpoveď až vo chvíli, keď ju má ukázať.
+63. **Mená na stene:** len traja najlepší (pri rovnosti najviac šiesti). Ostatní nie, nech sa nikto nehanbí.
+64. **Otázky treba schváliť,** kým ich hostia uvidia. Vzorové sú vymyslené a nesmú odísť omylom.
+65. **Skúšobný režim označuje svoje záznamy.** Vymazanie skúšky preto nezmaže odkazy a tipy, ktoré hostia medzitým poslali naostro. Odhalenie sa skúša tlačidlom „o 2 minúty“.
+66. **Film sa skladá v prehliadači každého hosťa,** nie na serveri. Nič to nestojí, nič sa nikam neposiela a všetci vidia rovnaký strih.
+67. **Výber do filmu:** najprv dostane miesto každý autor, až potom niekto druhé. Rozmazané, tmavé a takmer rovnaké zábery idú nabok, v záverečnej mozaike sú všetky. Tváre sa nerozpoznávajú.
+68. **Hudba je vlastná,** vypočíta sa z vašich mien a dátumu. Známu pieseň by sme bez licencie nemohli ani použiť, ani zdieľať.
+69. **Vo filme sú len krstné mená** a len odkazy pre všetkých. Odkazy iba pre vás dvoch a skryté fotky sa doň nedostanú, ani keď ho púšťate vy.
+70. **Dlhé odkazy sa neskracujú.** Text nad 190 znakov a hlas nad 26 sekúnd ostanú v albume, do filmu nejdú.
+71. **Čas záberu je čas odfotenia,** aj keď sa pre slabý signál odoslal neskôr. Inak by ranné odosielanie pomiešalo kapitoly.
+72. **Video sa ukladá v 720p** cez WebCodecs a vlastný zapisovač MP4 bez knižnice. Kde to nejde, nahrá sa počas prehrávania.
