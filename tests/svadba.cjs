@@ -12,7 +12,8 @@ async function stav() {
   // stoly plánovača na miesta zo sály
   const free = p.items.filter(i => i.type === "round" || i.type === "head"); s.seatTables.forEach((t, i) => { const it = p.items.find(x => x.ref === t.id) || free.find(x => !x.ref); if (it) it.ref = t.id; }); return { main: s, sala: JSON.parse(JSON.stringify(pack(p))) };
 }
-const hostia = (x = {}) => ({ v: 1, skuska: false, odhalenie: "", kluce: KL, ...x });
+/* všetky časti zapnuté, aby sa skúšali aj tie, ktoré sú štandardne vypnuté; VRECKO = nastavenie, s ktorým stránka naozaj príde */
+const hostia = (x = {}) => ({ v: 2, skuska: false, odhalenie: "", kluce: KL, casti: { otazky: true, miesto: true, program: true, hra: true, vlna: true, qr: true }, ...x, foto: { pocet: 15, uloh: 5, ...x.foto } }), VRECKO = (x = {}) => ({ v: 2, skuska: false, odhalenie: "", kluce: KL, casti: { otazky: true }, ...x });
 async function priprav(nast = {}) { await T.databaza(["schema", "unlock", "history", "storage", "hostia"]); await admin.storage.emptyBucket("svadba-tajne"); /* súbory po predošlom teste; len lokálna databáza */ const s = await stav(); await admin.from("planner").insert([{ id: "main", data: s.main }, { id: "sala", data: s.sala }, { id: "hostia", data: hostia(nast) }]); return s; }
 let verzia = 1; const nastav = async (id, data) => { verzia++; const { error } = await admin.from("planner").upsert({ id, data, version: verzia }); if (error) throw error; };
 /* funkcia presne v podobe, v akej sa nasadí */
@@ -23,4 +24,4 @@ async function funkcia(origin = "") {
   return { url, call, log: () => log, stop: () => d.kill() };
 }
 const JPG = (n = 3000, z = 1) => { const b = new Uint8Array(n).fill(z); b.set([0xff, 0xd8, 0xff, 0xe0]); return b; };
-module.exports = { ...T, KL, DEN, iso, stav, hostia, priprav, nastav, funkcia, JPG };
+module.exports = { ...T, KL, DEN, iso, stav, hostia, VRECKO, priprav, nastav, funkcia, JPG };

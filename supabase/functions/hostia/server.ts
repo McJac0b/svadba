@@ -28,6 +28,9 @@ const api = vytvorApi({
   async zmaz(L: Any[]) { const P = L.flatMap((z) => [z.subor, z.nahlad]).filter(Boolean); if (P.length) must(await admin.storage.from(BUCKET).remove(P)); must(await admin.from("hostia_zabery").delete().in("id", L.map((z) => z.id))); P.forEach((p) => adresy.delete(p)); },
   skry: async (id: string, ano: boolean) => must(await admin.from("hostia_zabery").update({ skryte: ano }).eq("id", id)),
   odpoved: async (o: Any) => must(await admin.from("hostia_odpovede").upsert(o, { onConflict: "kolo,otazka,osoba", ignoreDuplicates: true })),
+  tip: async (o: Any) => must(await admin.from("hostia_odpovede").upsert({ ...o, at: new Date().toISOString() }, { onConflict: "kolo,otazka,osoba" })),
+  tipy: async () => (await rpc("hostia_tipy")) ?? {},
+  prehlad: async () => (await rpc("hostia_prehlad")) ?? {},
   async pesnicka(p: Any, najviac: number) {
     const { count, error } = await admin.from("hostia_pesnicky").select("id", { count: "exact", head: true }).eq("osoba", p.osoba).neq("id", p.id); if (error) throw error;
     if ((count ?? 0) >= najviac) return -1; must(await admin.from("hostia_pesnicky").upsert(p, { onConflict: "id", ignoreDuplicates: true })); return najviac - (count ?? 0) - 1;
@@ -35,11 +38,11 @@ const api = vytvorApi({
   async pesnicky() { return must(await admin.from("hostia_pesnicky").select("id, meno, nazov, hrane").order("vznik")); },
   hrane: async (id: string, ano: boolean) => must(await admin.from("hostia_pesnicky").update({ hrane: ano }).eq("id", id)),
   stavZmen: (stary: Any, novy: Any) => rpc("hostia_stav_zmen", { stary, novy }),
+  /* len to, čo vzniklo v skúšobnom režime; odkazy a tipy, ktoré hostia poslali z domu, ostanú */
   async vymaz() {
-    const L = must(await admin.from("hostia_zabery").select("subor, nahlad")), P = L.flatMap((z: Any) => [z.subor, z.nahlad]).filter(Boolean);
+    const L = must(await admin.from("hostia_zabery").select("subor, nahlad").eq("skuska", true)), P = L.flatMap((z: Any) => [z.subor, z.nahlad]).filter(Boolean);
     for (let i = 0; i < P.length; i += 500) must(await admin.storage.from(BUCKET).remove(P.slice(i, i + 500)));
-    for (const t of ["hostia_zabery", "hostia_pesnicky"]) must(await admin.from(t).delete().neq("osoba", "")); must(await admin.from("hostia_odpovede").delete().gte("kolo", 0)); must(await admin.from("hostia_pokusy").delete().gte("id", 0));
-    must(await admin.from("hostia_relacie").delete().neq("id", "")); must(await admin.from("hostia_stav").update({ data: {} }).eq("id", "main"));
+    for (const t of ["hostia_zabery", "hostia_pesnicky", "hostia_odpovede"]) must(await admin.from(t).delete().eq("skuska", true)); must(await admin.from("hostia_odpovede").delete().gte("kolo", 1)); must(await admin.from("hostia_pokusy").delete().gte("id", 0)); must(await admin.from("hostia_stav").update({ data: {} }).eq("id", "main"));
   },
 } as Any);
 
