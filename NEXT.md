@@ -17,7 +17,7 @@ Zadanie: `SVADBA_PRE_HOSTI.md`. Vetva: `claude/focused-heisenberg-uaxhzu`. Do `m
 
 Úlohy 0 až 8 sú v `main` a staršia verzia beží aj na živej Supabase.
 
-## Svadba s mobilom vo vrecku (na vetve, čaká na schválenie)
+## Svadba s mobilom vo vrecku (v `main`; funkciu a SQL treba nasadiť znova)
 
 | Úloha | Stav |
 |---|---|
@@ -34,20 +34,23 @@ Overené na lokálnej Supabase a v Chromiu s vymyslenými hosťami.
 Potrebujú lokálnu Supabase v priečinku `SUPA_DIR` a Deno; tie s príponou `.mjs` stačí spustiť v Node.
 
 - `node --test tests/hostia-logika.test.mjs`: cesty, susedia, úlohy, kvíz, verzie
+- `node tests/odpovede.cjs`: odpovede hostí cez skutočnú funkciu `rsvp`, od pozvánky po zápis do Hostí
 - `node tests/hostia-api.cjs`: funkcia a databáza, zámok, limity, súkromie
+- `node tests/uprava-hosti.cjs`: odpoveď hosťa a naša úprava pozvánky si nezmažú údaje
 - `node tests/hostia-web.cjs`: celý večer v prehliadači, offline, posunuté hodiny, odhalenie
 - `node tests/hostia-vrecko.cjs`: predvolené nastavenie, tipy z domu, hra na stene, skúšobný režim
 - `node --test tests/hostia-film.test.mjs`: strih filmu a zapisovač MP4
 - `node tests/hostia-film.cjs`: prehrávač a uložené video (potrebuje ffmpeg)
 - `node tests/hostia-pozvanka.cjs`: potvrdenie účasti a odkaz na stránku pre hostí
 - `node tests/hostia-ukazka.cjs`: ukážka bez servera v každom čase
+- `node tests/pozvanky.cjs`: odkazy v pozvánkach po zmazaní, obnovení z histórie a zo zálohy
 
 Po zmene v `js/hostia/jadro.js` spustite `node tools/hostia-funkcia.mjs`, po zmene stránok `node tools/hostia-verzia.mjs`.
 
 ## Zostáva na vás
 
 1. Skúška na skutočnom iPhone a Androide: fotoaparát, hlas, film a jeho hudba.
-2. Zlúčenie do `main` a opätovné nasadenie `hostia.sql` a funkcie `hostia` podľa `UKAZKA.md`, časť 2.
+2. Opätovné nasadenie `hostia.sql` a funkcie `hostia` podľa `UKAZKA.md`, časť 2.
 3. Vlastné otázky o vás dvoch a ich schválenie.
 
 ## Zrušené

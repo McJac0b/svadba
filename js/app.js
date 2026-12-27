@@ -274,12 +274,18 @@ const clone = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const isObj = o => o !== null && typeof o === "object" && !Array.isArray(o);
 const isIdList = a => Array.isArray(a) && a.every(x => isObj(x) && typeof x.id === "string");
-function merge(b, l, r) {
+// Dva rôzne údaje o alergiách sa spoja: nadbytočný si všimneme, chýbajúci nie.
+// Porovnávajú sa celé údaje medzi čiarkami, lebo „orechy“ sú viac než „lieskové orechy“.
+function joinAllergies(a, b) {
+  const items = t => String(t || "").split(",").map(x => x.trim()).filter(Boolean), have = new Set(items(a).map(x => x.toLowerCase()));
+  return [a, ...items(b).filter(x => !have.has(x.toLowerCase()) && have.add(x.toLowerCase()))].filter(Boolean).join(", ");
+}
+function merge(b, l, r, key) {
   if (same(l, b)) return clone(r);
   if (same(r, b) || same(l, r)) return clone(l);
   if (isObj(l) && isObj(r)) {
     const out = {};
-    new Set([...Object.keys(r), ...Object.keys(l)]).forEach(k => { const v = merge(isObj(b) ? b[k] : undefined, l[k], r[k]); if (v !== undefined) out[k] = v; });
+    new Set([...Object.keys(r), ...Object.keys(l)]).forEach(k => { const v = merge(isObj(b) ? b[k] : undefined, l[k], r[k], k); if (v !== undefined) out[k] = v; });
     return out;
   }
   if (isIdList(l) && isIdList(r)) {
@@ -293,6 +299,7 @@ function merge(b, l, r) {
     l.forEach(it => { if (!rm.has(it.id) && (!bm.has(it.id) || !same(it, bm.get(it.id)))) out.push(clone(it)); }); // pridané u nás / u partnera zmazané, u nás zmenené
     return out;
   }
+  if (key === "allergies") return joinAllergies(l, r);
   return clone(l);
 }
 function storeBase(version, data) {
@@ -389,7 +396,7 @@ async function startSync(cfg) {
       p => { if (p.new && p.new.version !== sync.version && !sync.pushing) pull(); }).subscribe();
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pull(); pullAnswers(); } });
     window.addEventListener("online", () => { pull(); push(); });
-    document.addEventListener("focusout", () => setTimeout(() => { if (sync.pendingRemote && !isEditing()) pull(); }, 50));
+    document.addEventListener("focusout", () => setTimeout(() => { if (isEditing()) return; if (sync.pendingRemote) pull(); if (sync.pendingAnswers) pullAnswers(); }, 50));
   } catch (e) {
     if (sync.client) setStatus("offline");
     else if (!navigator.onLine || /fetch|network/i.test(String(e && e.message))) retryOnline();
@@ -972,24 +979,29 @@ function invitePayload(g) {
   return { token: g.rsvpToken, guest_id: g.id, title: g.name || "Pozvánka", people: g.people.map((p, i) => ({ id: p.id, name: personName(g, p, i) || `Hosť ${i + 1}`, kid: !!p.kid })),
     deadline: rsvpDeadline(), couple: { nameA: nameA(), nameB: nameB(), date: st.date || "", time: st.time || "", ceremony: st.ceremony || "", venue: st.venue || "", ...(isEve(g) ? { evening: true, eveningFrom: eveFrom() } : {}) } };
 }
-// zverejniť zmenené pozvánky (a zmazať tie, ktorých pozvánka už neexistuje)
+// zverejniť zmenené pozvánky a zmazať tie, ktorých pozvánka už neexistuje
+// „svadba-odkazy“ = čo toto zariadenie naposledy zverejnilo
 let rsvpPubTimer;
 const publishInvitesSoon = () => { clearTimeout(rsvpPubTimer); rsvpPubTimer = setTimeout(publishInvites, 5000); };
 async function publishInvites() {
   if (!sync.client || !S.guests.some(g => g.rsvpToken)) return true;
   let pub = {}; try { pub = JSON.parse(localStorage.getItem("svadba-odkazy") || "{}"); } catch (e) { }
-  const rows = S.guests.filter(g => g.rsvpToken).map(invitePayload);
-  const changed = rows.filter(r => pub[r.token] !== JSON.stringify(r));
+  const { data, error } = await sync.client.from("rsvp_invites").select("token, guest_id");
+  const rows = S.guests.filter(g => g.rsvpToken).map(invitePayload), edited = r => pub[r.token] !== JSON.stringify(r);
+  if (error) return !rows.some(edited);
+  const live = new Set(data.map(r => r.token)), keep = new Set(rows.map(r => r.token)), mine = new Map(S.guests.map(g => [g.id, g.rsvpToken]));
+  const deleted = new Set((S.log || []).filter(l => l.col === "guests" && l.act === "del").map(l => l.item));
+  // so zmazaným odkazom zanikne aj odpoveď hosťa, preto sa maže len:
+  // starý odkaz pozvánky, ktorá má už iný, a odkaz pozvánky, o ktorej vieme, že bola zmazaná (neznámu mohol práve pridať partner)
+  const gone = data.filter(r => !keep.has(r.token) && (mine.has(r.guest_id) ? mine.get(r.guest_id) : pub[r.token] || deleted.has(r.guest_id))).map(r => r.token);
+  if (gone.length) { const { error } = await sync.client.from("rsvp_invites").delete().in("token", gone); if (error) return false; }
+  // v databáze môže chýbať aj nezmenená pozvánka: bola zmazaná a potom obnovená z histórie alebo zo zálohy
+  const changed = rows.filter(r => !live.has(r.token) || edited(r));
   if (changed.length) {
     const { error } = await sync.client.from("rsvp_invites").upsert(changed.map(r => ({ ...r, updated_at: new Date().toISOString() })), { onConflict: "token" });
     if (error) return false;
-    changed.forEach(r => { pub[r.token] = JSON.stringify(r); });
   }
-  const { data } = await sync.client.from("rsvp_invites").select("token");
-  const keep = new Set(rows.map(r => r.token));
-  const gone = (data || []).map(r => r.token).filter(t => !keep.has(t));
-  if (gone.length) await sync.client.from("rsvp_invites").delete().in("token", gone);
-  try { localStorage.setItem("svadba-odkazy", JSON.stringify(pub)); } catch (e) { }
+  try { localStorage.setItem("svadba-odkazy", JSON.stringify(Object.fromEntries(rows.map(r => [r.token, JSON.stringify(r)])))); } catch (e) { }
   return true;
 }
 // prevziať nové odpovede hostí do Hostí
@@ -997,6 +1009,7 @@ async function pullAnswers() {
   if (!sync.client) return;
   const { data, error } = await sync.client.from("rsvp_answers").select("guest_id, answers, at");
   if (error || !data) return;
+  sync.pendingAnswers = isEditing(); if (sync.pendingAnswers) return; // uloženie rozpísaného formulára by odpoveď prepísalo
   let n = 0;
   data.forEach(r => {
     const g = S.guests.find(x => x.id === r.guest_id), at = Date.parse(r.at), a = r.answers || {};
@@ -1005,7 +1018,10 @@ async function pullAnswers() {
       const p = g.people.find(y => y.id === x.id); if (!p) return;
       if (x.rsvp) p.rsvp = x.rsvp;
       if (x.menu && !isEve(g)) p.menu = x.menu;
-      p.allergies = x.allergies || "";
+      // guestAl = čo naposledy napísal hosť. Alergiu, ktorú sme zapísali alebo spresnili my, prázdne ani nezmenené pole hosťa nezmaže
+      const al = x.allergies || "", cur = p.allergies || "";
+      p.allergies = cur === (p.guestAl || "") ? al : joinAllergies(cur, al);
+      p.guestAl = al;
       if (!p.kid) p.drinks = Array.isArray(x.drinks) ? x.drinks : [];
     });
     g.rsvp = g.people.some(p => p.rsvp === "pride") ? "pride" : "nepride";
@@ -1034,10 +1050,16 @@ function unansweredCard() {
 }
 async function rsvpLinks() {
   if (!sync.client) { toast("Odkazy pre hostí fungujú len s pripojením k spoločnej databáze."); return; }
-  let added = 0;
-  S.guests.forEach(g => { if (!g.rsvpToken) { g.rsvpToken = newToken(); added++; } });
-  if (added) save();
   historyShell(`<p class="muted">Načítavam…</p>`); $("modalTitle").textContent = "Odkazy na odpoveď";
+  if (S.guests.some(g => !g.rsvpToken)) {
+    // po návrate k staršiemu stavu môže mať pozvánka odkaz už rozdaný, vtedy ostane ten istý
+    const { data, error } = await sync.client.from("rsvp_invites").select("token, guest_id");
+    if (!modalOpen) return;
+    if (error) { $("modal").querySelector("p").outerHTML = `<p class="err">Nové odkazy sa nepodarilo vytvoriť. Skontrolujte pripojenie a či je v Supabase spustený súbor supabase/rsvp.sql.</p>`; return; }
+    const old = new Map(data.map(r => [r.guest_id, r.token]));
+    S.guests.forEach(g => { if (!g.rsvpToken) g.rsvpToken = old.get(g.id) || newToken(); });
+    save();
+  }
   const ok = await publishInvites();
   if (!modalOpen) return;
   if (!ok) { $("modal").querySelector("p").outerHTML = `<p class="err">Odkazy sa nepodarilo zverejniť. Je v Supabase spustený súbor supabase/rsvp.sql?</p>`; return; }
@@ -1669,7 +1691,7 @@ function openForm({ title, fields, values = {}, onSave, onDelete, hint, saveLabe
     onDelete(); closeModal(); save(); render();
   });
 }
-function closeModal() { $("modalBack").classList.remove("open"); $("modal").innerHTML = ""; modalOpen = false; if (sync.pendingRemote) setTimeout(pull, 0); }
+function closeModal() { $("modalBack").classList.remove("open"); $("modal").innerHTML = ""; modalOpen = false; if (sync.pendingRemote) setTimeout(pull, 0); if (sync.pendingAnswers) setTimeout(pullAnswers, 0); }
 
 const ownerOpts = () => [["AB", "Spolu"], ["A", `${nameA()} (ženích)`], ["B", `${nameB()} (nevesta)`]];
 function taskForm(t) {
@@ -1773,7 +1795,8 @@ const peopleField = (people, eve) => ({
       const v = k => c.querySelector(`[data-f="${k}"]`).value.trim();
       const kid = v("kid") === "k";
       const drinks = kid ? [] : [...c.querySelectorAll("[data-drink]:checked")].map(x => x.dataset.drink);
-      return { id: c.dataset.pid, name: v("name"), kid, age: kid && v("age") !== "" ? Math.max(0, Math.round(num(v("age")))) : "", menu: v("menu"), portion: v("portion"), allergies: v("allergies"), rsvp: v("rsvp"), drinks };
+      const old = people.find(p => p.id === c.dataset.pid); // stôl a ďalšie údaje, ktoré vo formulári nie sú
+      return { ...old, id: c.dataset.pid, name: v("name"), kid, age: kid && v("age") !== "" ? Math.max(0, Math.round(num(v("age")))) : "", menu: v("menu"), portion: v("portion"), allergies: v("allergies"), rsvp: v("rsvp"), drinks };
     }) };
   }
 });
@@ -1977,7 +2000,7 @@ async function restoreVersion(id, when) {
   if (sync.dirty || sync.pushing) { toast("Ešte sa ukladajú posledné zmeny. Skúste o chvíľu."); return; }
   const { error } = await sync.client.rpc("planner_restore", { hist_id: Number(id) });
   if (error) { toast("Obnovenie zlyhalo. Skontrolujte pripojenie a skúste znova."); return; }
-  closeModal(); await pull();
+  closeModal(); await pull(); publishInvitesSoon();
   toast(`Obnovené do stavu z ${when}`);
 }
 
