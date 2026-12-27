@@ -19,7 +19,7 @@ export function posli() {
   return bezi ??= (async () => {
     clearTimeout(casovac); let znova = false;
     for (const z of await vsetky()) {
-      const r = await volaj("zaber", { s: z.s, id: z.id, druh: z.druh, pre: z.pre, uloha: z.uloha, text: z.text, trvanie: z.trvanie }, z.b ? { subor: new Blob([z.b], { type: z.typ }), nahlad: z.n ? new Blob([z.n], { type: "image/jpeg" }) : null } : {});
+      const r = await volaj("zaber", { s: z.s, id: z.id, druh: z.druh, pre: z.pre, uloha: z.uloha, text: z.text, trvanie: z.trvanie, vek: Math.max(0, Math.round((Date.now() - z.cas) / 1000)) }, z.b ? { subor: new Blob([z.b], { type: z.typ }), nahlad: z.n ? new Blob([z.n], { type: "image/jpeg" }) : null } : {});
       if (r.ulozene) { await zmaz(z.id); pauza = 4000; povedz({ stav: r.stav, druh: z.druh, s: z.s }); }
       else if (["plno", "koniec", "zle", "subor", "id"].includes(r.chyba)) { await zmaz(z.id); povedz({ odmietnute: r.chyba, druh: z.druh, s: z.s }); }
       else { znova = true; if (r.chyba !== "relacia" && r.chyba !== "skoro") break; }

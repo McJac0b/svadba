@@ -97,8 +97,8 @@ begin
   end if;
   select count(*) into n from hostia_zabery where osoba = z->>'osoba' and (druh = 'foto') = (z->>'druh' = 'foto');
   if n >= najviac then return jsonb_build_object('chyba', 'plno'); end if;
-  insert into hostia_zabery (id, relacia, osoba, meno, stol, stol_nazov, druh, pre, uloha, uloha_text, obsah, subor, nahlad, typ, velkost, trvanie, skuska, hotovo)
-    values ((z->>'id')::uuid, z->>'relacia', z->>'osoba', z->>'meno', z->>'stol', z->>'stol_nazov', z->>'druh', z->>'pre', z->>'uloha', z->>'uloha_text', z->>'obsah', z->>'subor', z->>'nahlad', z->>'typ', coalesce((z->>'velkost')::integer, 0), (z->>'trvanie')::integer, coalesce((z->>'skuska')::boolean, false), z->>'druh' = 'text');
+  insert into hostia_zabery (id, relacia, osoba, meno, stol, stol_nazov, druh, pre, uloha, uloha_text, obsah, subor, nahlad, typ, velkost, trvanie, skuska, hotovo, vznik)
+    values ((z->>'id')::uuid, z->>'relacia', z->>'osoba', z->>'meno', z->>'stol', z->>'stol_nazov', z->>'druh', z->>'pre', z->>'uloha', z->>'uloha_text', z->>'obsah', z->>'subor', z->>'nahlad', z->>'typ', coalesce((z->>'velkost')::integer, 0), (z->>'trvanie')::integer, coalesce((z->>'skuska')::boolean, false), z->>'druh' = 'text', now() - make_interval(secs => least(greatest(coalesce((z->>'vek')::integer, 0), 0), 129600)));  -- čas odfotenia, aj keď sa záber odoslal neskôr
   return jsonb_build_object('ok', true, 'hotovo', z->>'druh' = 'text', 'subor', z->>'subor', 'nahlad', z->>'nahlad');
 end $$;
 
