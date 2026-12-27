@@ -389,7 +389,7 @@ async function startSync(cfg) {
       p => { if (p.new && p.new.version !== sync.version && !sync.pushing) pull(); }).subscribe();
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { pull(); pullAnswers(); } });
     window.addEventListener("online", () => { pull(); push(); });
-    document.addEventListener("focusout", () => setTimeout(() => { if (sync.pendingRemote && !isEditing()) pull(); }, 50));
+    document.addEventListener("focusout", () => setTimeout(() => { if (isEditing()) return; if (sync.pendingRemote) pull(); if (sync.pendingAnswers) pullAnswers(); }, 50));
   } catch (e) {
     if (sync.client) setStatus("offline");
     else if (!navigator.onLine || /fetch|network/i.test(String(e && e.message))) retryOnline();
@@ -1002,6 +1002,7 @@ async function pullAnswers() {
   if (!sync.client) return;
   const { data, error } = await sync.client.from("rsvp_answers").select("guest_id, answers, at");
   if (error || !data) return;
+  sync.pendingAnswers = isEditing(); if (sync.pendingAnswers) return; // uloženie rozpísaného formulára by odpoveď prepísalo
   let n = 0;
   data.forEach(r => {
     const g = S.guests.find(x => x.id === r.guest_id), at = Date.parse(r.at), a = r.answers || {};
@@ -1010,7 +1011,10 @@ async function pullAnswers() {
       const p = g.people.find(y => y.id === x.id); if (!p) return;
       if (x.rsvp) p.rsvp = x.rsvp;
       if (x.menu && !isEve(g)) p.menu = x.menu;
-      p.allergies = x.allergies || "";
+      // guestAl = čo naposledy napísal hosť. Alergiu, ktorú sme zapísali alebo spresnili my, prázdne ani nezmenené pole hosťa nezmaže
+      const al = x.allergies || "", cur = p.allergies || "";
+      if (cur === (p.guestAl || "") || (al && !cur.includes(al))) p.allergies = al;
+      p.guestAl = al;
       if (!p.kid) p.drinks = Array.isArray(x.drinks) ? x.drinks : [];
     });
     g.rsvp = g.people.some(p => p.rsvp === "pride") ? "pride" : "nepride";
@@ -1680,7 +1684,7 @@ function openForm({ title, fields, values = {}, onSave, onDelete, hint, saveLabe
     onDelete(); closeModal(); save(); render();
   });
 }
-function closeModal() { $("modalBack").classList.remove("open"); $("modal").innerHTML = ""; modalOpen = false; if (sync.pendingRemote) setTimeout(pull, 0); }
+function closeModal() { $("modalBack").classList.remove("open"); $("modal").innerHTML = ""; modalOpen = false; if (sync.pendingRemote) setTimeout(pull, 0); if (sync.pendingAnswers) setTimeout(pullAnswers, 0); }
 
 const ownerOpts = () => [["AB", "Spolu"], ["A", `${nameA()} (ženích)`], ["B", `${nameB()} (nevesta)`]];
 function taskForm(t) {
@@ -1784,7 +1788,8 @@ const peopleField = (people, eve) => ({
       const v = k => c.querySelector(`[data-f="${k}"]`).value.trim();
       const kid = v("kid") === "k";
       const drinks = kid ? [] : [...c.querySelectorAll("[data-drink]:checked")].map(x => x.dataset.drink);
-      return { id: c.dataset.pid, name: v("name"), kid, age: kid && v("age") !== "" ? Math.max(0, Math.round(num(v("age")))) : "", menu: v("menu"), portion: v("portion"), allergies: v("allergies"), rsvp: v("rsvp"), drinks };
+      const old = people.find(p => p.id === c.dataset.pid); // stôl a ďalšie údaje, ktoré vo formulári nie sú
+      return { ...old, id: c.dataset.pid, name: v("name"), kid, age: kid && v("age") !== "" ? Math.max(0, Math.round(num(v("age")))) : "", menu: v("menu"), portion: v("portion"), allergies: v("allergies"), rsvp: v("rsvp"), drinks };
     }) };
   }
 });
