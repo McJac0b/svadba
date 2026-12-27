@@ -274,12 +274,18 @@ const clone = o => o === undefined ? undefined : JSON.parse(JSON.stringify(o));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const isObj = o => o !== null && typeof o === "object" && !Array.isArray(o);
 const isIdList = a => Array.isArray(a) && a.every(x => isObj(x) && typeof x.id === "string");
-function merge(b, l, r) {
+// Dva rôzne údaje o alergiách sa spoja: nadbytočný si všimneme, chýbajúci nie.
+// Porovnávajú sa celé údaje medzi čiarkami, lebo „orechy“ sú viac než „lieskové orechy“.
+function joinAllergies(a, b) {
+  const items = t => String(t || "").split(",").map(x => x.trim()).filter(Boolean), have = new Set(items(a).map(x => x.toLowerCase()));
+  return [a, ...items(b).filter(x => !have.has(x.toLowerCase()) && have.add(x.toLowerCase()))].filter(Boolean).join(", ");
+}
+function merge(b, l, r, key) {
   if (same(l, b)) return clone(r);
   if (same(r, b) || same(l, r)) return clone(l);
   if (isObj(l) && isObj(r)) {
     const out = {};
-    new Set([...Object.keys(r), ...Object.keys(l)]).forEach(k => { const v = merge(isObj(b) ? b[k] : undefined, l[k], r[k]); if (v !== undefined) out[k] = v; });
+    new Set([...Object.keys(r), ...Object.keys(l)]).forEach(k => { const v = merge(isObj(b) ? b[k] : undefined, l[k], r[k], k); if (v !== undefined) out[k] = v; });
     return out;
   }
   if (isIdList(l) && isIdList(r)) {
@@ -293,6 +299,7 @@ function merge(b, l, r) {
     l.forEach(it => { if (!rm.has(it.id) && (!bm.has(it.id) || !same(it, bm.get(it.id)))) out.push(clone(it)); }); // pridané u nás / u partnera zmazané, u nás zmenené
     return out;
   }
+  if (key === "allergies") return joinAllergies(l, r);
   return clone(l);
 }
 function storeBase(version, data) {
@@ -1013,7 +1020,7 @@ async function pullAnswers() {
       if (x.menu && !isEve(g)) p.menu = x.menu;
       // guestAl = čo naposledy napísal hosť. Alergiu, ktorú sme zapísali alebo spresnili my, prázdne ani nezmenené pole hosťa nezmaže
       const al = x.allergies || "", cur = p.allergies || "";
-      if (cur === (p.guestAl || "") || (al && !cur.includes(al))) p.allergies = al;
+      p.allergies = cur === (p.guestAl || "") ? al : joinAllergies(cur, al);
       p.guestAl = al;
       if (!p.kid) p.drinks = Array.isArray(x.drinks) ? x.drinks : [];
     });
