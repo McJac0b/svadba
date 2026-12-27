@@ -10,8 +10,8 @@ const T = require("./svadba.cjs"), { is, admin, kym } = T;
   /* odpoveď hosťa v podobe, v akej ju uloží funkcia rsvp; plánovač ju prevezme po otvorení */
   const posli = async (al, rsvp = "pride") => { const at = new Date().toISOString(); await admin.from("rsvp_answers").upsert({ token: g.rsvpToken, guest_id: g.id, at, answers: { people: g.people.map((o, i) => ({ id: o.id, rsvp, menu: "standard", allergies: al[i], drinks: [] })) } }); return Date.parse(at); }, prevzata = at => kym(async () => (await plan()).rsvpAt === at, 12000);
   const odpoved = async (...al) => { const at = await posli(al); await p.reload(); is(await prevzata(at), "odpoveď je prevzatá"); return alergie(); };
-  let r = await odpoved("", "vajcia", "sója"); is(r === "orechy|vajcia|sója", "prázdne pole našu alergiu nechá, vyplnené platí", r);
-  r = await odpoved("", "vajcia", "sója"); is(r === "orechy|vajcia|sója", "ani druhá odpoveď ju nezmaže", r);
+  let r = await odpoved("", "vajcia", "sója"); is(r === "orechy|vajcia|laktóza, sója", "prázdne pole našu alergiu nechá, vyplnené sa k nej pridá", r);
+  r = await odpoved("", "vajcia", "sója"); is(r === "orechy|vajcia|laktóza, sója", "druhá odpoveď nič nezmaže ani nezdvojí", r);
   const bunka = async (id, t) => { const x = p.locator(`[data-person="${g.id}"][data-pid="${id}"][data-k="allergies"]`).first(); await x.fill(t); await x.blur(); return kym(async () => (await plan()).people.find(o => o.id === id).allergies === t); };
   is(await bunka("b", "") && await bunka("c", ""), "alergie od hosťa sme omylom zmazali"); r = await odpoved("", "vajcia", "sója"); is(r === "orechy|vajcia|sója", "keď ich hosť potvrdí znova, vrátia sa", r);
 
@@ -25,5 +25,16 @@ const T = require("./svadba.cjs"), { is, admin, kym } = T;
   await formular(); let at = await posli(["", "vajcia", "ryby"], "nepride"); await Promise.all([stiahol(), navrat()]); await T.wait(300); is(await p.locator("#mform").count() === 1, "rozpísaný formulár ostal otvorený"); await vo("a", "name").fill("Nové Meno"); await uloz();
   is(await prevzata(at), "odpoveď sa prevezme po uložení"); let P = (await plan()).people; is(P.every(o => o.rsvp === "nepride") && P[2].allergies === "ryby" && P[0].name === "Nové Meno" && P[0].allergies === "orechy", "platí odpoveď hosťa aj naša úprava", P);
   await formular(); at = await posli(["", "vajcia", "ryby"]); await Promise.all([stiahol(), navrat()]); await T.wait(300); await p.click('#mform [data-act="closeModal"]'); is(await prevzata(at), "aj po zrušení formulára");
+
+  /* všeobecnejší údaj hosťa nie je to isté, čo náš presnejší */
+  await bunka("a", "lieskové orechy"); r = (await odpoved("Orechy, sója", "vajcia", "ryby")).split("|")[0]; is(r === "lieskové orechy, Orechy, sója", "„orechy“ sa nestratia v „lieskové orechy“", r);
+
+  /* dve zariadenia: tu píšeme alergiu do otvoreného formulára, partnerovo zariadenie medzitým prevezme odpoveď hosťa. Poradie sťahovania sa mení */
+  for (const [co, nazov, nasa, hostova] of [["planner", "skôr prídu odpovede", "med", "zeler"], ["rsvp_answers", "skôr príde plán od partnera", "kiwi", "horčica"]]) {
+    const brzda = u => u.pathname.endsWith("/" + co), spomal = async q => { if (q.request().method() === "GET") await T.wait(700); await q.fallback(); };
+    await bunka("b", ""); await formular(); at = await posli(["", hostova, "ryby"]); const riadok = (await admin.from("planner").select("data, version").eq("id", "main").single()).data, o = riadok.data.guests.find(y => y.id === g.id); Object.assign(o, { rsvpAt: at }); Object.assign(o.people[1], { rsvp: "pride", allergies: hostova, guestAl: hostova });
+    await admin.from("planner").update({ data: riadok.data, version: riadok.version + 1 }).eq("id", "main"); await c.route(brzda, spomal); await vo("b", "allergies").fill(nasa); await Promise.all([stiahol(), navrat()]); await T.wait(300); await uloz();
+    await kym(async () => { const t = (await plan()).people[1].allergies; return t.includes(nasa) && t.includes(hostova); }, 6000); await T.wait(1500); r = (await plan()).people[1].allergies; is(r.split(", ").sort().join() === [nasa, hostova].sort().join(), `${nazov}: ostane naša alergia aj alergia od hosťa, každá raz`, r); await c.unroute(brzda, spomal);
+  }
   is(!errs.length, "bez chýb na stránke", errs); await b.close(); W.close(); T.end();
 })().catch(e => { console.log("CHYBA", e.stack.slice(0, 700)); process.exit(1); });
