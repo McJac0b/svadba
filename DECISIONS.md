@@ -80,7 +80,7 @@
 62. **Hra beží na stene, nie v mobiloch.** Ukazuje, čo hostia tipovali doma. Posúva ju starejší, klávesnica pri stene alebo beží sama. Stena dostane správnu odpoveď až vo chvíli, keď ju má ukázať.
 63. **Mená na stene:** len traja najlepší (pri rovnosti najviac šiesti). Ostatní nie, nech sa nikto nehanbí.
 64. **Otázky treba schváliť,** kým ich hostia uvidia. Vzorové sú vymyslené a nesmú odísť omylom.
-65. **Skúšobný režim označuje svoje záznamy.** Vymazanie skúšky preto nezmaže odkazy a tipy, ktoré hostia medzitým poslali naostro. Odhalenie sa skúša tlačidlom „o 2 minúty“.
+65. **Skúšobné sú iba fotky a hra.** Pred svadbou bez skúšky vzniknúť nemôžu. Odkazy, tipy a pesničky sú vždy skutočné, skúšobný album ich neukáže a vymazanie skúšky sa ich nedotkne. Odhalenie sa skúša tlačidlom „o 2 minúty“.
 66. **Film sa skladá v prehliadači každého hosťa,** nie na serveri. Nič to nestojí, nič sa nikam neposiela a všetci vidia rovnaký strih.
 67. **Výber do filmu:** najprv dostane miesto každý autor, až potom niekto druhé. Rozmazané, tmavé a takmer rovnaké zábery idú nabok, v záverečnej mozaike sú všetky. Tváre sa nerozpoznávajú.
 68. **Hudba je vlastná,** vypočíta sa z vašich mien a dátumu. Známu pieseň by sme bez licencie nemohli ani použiť, ani zdieľať.

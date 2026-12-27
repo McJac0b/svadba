@@ -1,6 +1,6 @@
 # Čo je na rade
 
-Zadanie: `SVADBA_PRE_HOSTI.md`. Vetva: `claude/focused-heisenberg-uaxhzu`. Do `main` ide až po schválení.
+Zadanie: `SVADBA_PRE_HOSTI.md`. Všetko je v `main`.
 
 | Úloha | Stav |
 |---|---|
@@ -15,9 +15,9 @@ Zadanie: `SVADBA_PRE_HOSTI.md`. Vetva: `claude/focused-heisenberg-uaxhzu`. Do `m
 | 8. Prekvap ma | 5 nápadov v `IDEAS.md`, hotová ukážka: svetelná vlna |
 | `UKAZKA.md` | hotová |
 
-Úlohy 0 až 8 sú v `main` a staršia verzia beží aj na živej Supabase.
+Úlohy 0 až 8 bežia na webe aj na živej Supabase.
 
-## Svadba s mobilom vo vrecku (v `main`; funkciu a SQL treba nasadiť znova)
+## Svadba s mobilom vo vrecku (v `main`, funkcia a SQL sú nasadené)
 
 | Úloha | Stav |
 |---|---|
@@ -50,7 +50,7 @@ Po zmene v `js/hostia/jadro.js` spustite `node tools/hostia-funkcia.mjs`, po zme
 ## Zostáva na vás
 
 1. Skúška na skutočnom iPhone a Androide: fotoaparát, hlas, film a jeho hudba.
-2. Opätovné nasadenie `hostia.sql` a funkcie `hostia` podľa `UKAZKA.md`, časť 2.
+2. Skúška naostro a ďalšie kroky podľa `UKAZKA.md`, časť 2. Celý priebeh s platným odkazom na živom serveri ešte nikto neoveril.
 3. Vlastné otázky o vás dvoch a ich schválenie.
 
 ## Zrušené
