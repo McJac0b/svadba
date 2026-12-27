@@ -7,10 +7,11 @@ export const uuid = () => crypto.randomUUID?.() || "10000000-1000-4000-8000-1000
 export async function vsetky() { let L = []; try { L = await req((await sklad("readonly")).getAll()); } catch (e) { } return [...L, ...pamat].sort((a, b) => a.cas - b.cas); }
 export async function pocty(s) { const L = (await vsetky()).filter(z => z.s === s); return { foto: L.filter(z => z.druh === "foto").length, odkazy: L.filter(z => z.druh !== "foto").length }; }
 const zmaz = async id => { pamat = pamat.filter(z => z.id !== id); try { await req((await sklad("readwrite")).delete(id)); } catch (e) { } };
-/* vráti true, ak je záber bezpečne uložený v mobile; false = drží sa len v pamäti otvorenej stránky */
-export async function pridaj({ blob, nahlad, ...z }) {
-  const v = { ...z, id: uuid(), cas: Date.now(), typ: blob?.type || "", b: blob ? await blob.arrayBuffer() : null, n: nahlad ? await nahlad.arrayBuffer() : null }; let ok = true;
-  try { await req((await sklad("readwrite")).put(v)); navigator.storage?.persist?.().catch(() => { }); } catch (e) { pamat.push(v); ok = false; } pauza = 4000; setTimeout(posli, 0); return ok;
+/* b, n = už prečítané súbory; s nimi a s commit() sa zápis stihne aj vtedy, keď sa stránka práve zatvára.
+   Vráti true, ak je záber bezpečne uložený v mobile; false = drží sa len v pamäti otvorenej stránky */
+export async function pridaj({ blob, nahlad, b, n, ...z }) {
+  const v = { ...z, id: uuid(), cas: Date.now(), typ: blob?.type || "", b: b || (blob ? await blob.arrayBuffer() : null), n: n || (nahlad ? await nahlad.arrayBuffer() : null) }; let ok = true;
+  try { const S = await sklad("readwrite"), p = req(S.put(v)); S.transaction.commit?.(); await p; navigator.storage?.persist?.().catch(() => { }); } catch (e) { pamat.push(v); ok = false; } pauza = 4000; setTimeout(posli, 0); return ok;
 }
 export const sleduj = f => { zivi.add(f); return () => zivi.delete(f); };
 const povedz = x => zivi.forEach(f => f(x));
