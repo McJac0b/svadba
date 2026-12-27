@@ -15,7 +15,19 @@ Zadanie: `SVADBA_PRE_HOSTI.md`. Vetva: `claude/focused-heisenberg-uaxhzu`. Do `m
 | 8. Prekvap ma | 5 nápadov v `IDEAS.md`, hotová ukážka: svetelná vlna |
 | `UKAZKA.md` | hotová |
 
-Úlohy 1 až 8 sú overené na lokálnej Supabase a v Chromiu s vymyslenými hosťami. Na živú databázu sa nič nenasadilo.
+Úlohy 0 až 8 sú v `main` a staršia verzia beží aj na živej Supabase.
+
+## Svadba s mobilom vo vrecku (na vetve, čaká na schválenie)
+
+| Úloha | Stav |
+|---|---|
+| QR, miesto, program, hra v mobile a vlna vypnuté | hotová |
+| Doma: otázky, odkaz, pesnička, rozposielanie odkazov | hotová |
+| Na svadbe: jedno tlačidlo, automatické odovzdanie | hotová |
+| Hra „Čo povedali hostia“ na stene | hotová |
+| Film zo svadby, ktorý sa zloží sám | hotová |
+
+Overené na lokálnej Supabase a v Chromiu s vymyslenými hosťami.
 
 ## Testy
 
@@ -24,15 +36,19 @@ Potrebujú lokálnu Supabase v priečinku `SUPA_DIR` a Deno; tie s príponou `.m
 - `node --test tests/hostia-logika.test.mjs`: cesty, susedia, úlohy, kvíz, verzie
 - `node tests/hostia-api.cjs`: funkcia a databáza, zámok, limity, súkromie
 - `node tests/hostia-web.cjs`: celý večer v prehliadači, offline, posunuté hodiny, odhalenie
+- `node tests/hostia-vrecko.cjs`: predvolené nastavenie, tipy z domu, hra na stene, skúšobný režim
+- `node --test tests/hostia-film.test.mjs`: strih filmu a zapisovač MP4
+- `node tests/hostia-film.cjs`: prehrávač a uložené video (potrebuje ffmpeg)
+- `node tests/hostia-pozvanka.cjs`: potvrdenie účasti a odkaz na stránku pre hostí
 - `node tests/hostia-ukazka.cjs`: ukážka bez servera v každom čase
 
 Po zmene v `js/hostia/jadro.js` spustite `node tools/hostia-funkcia.mjs`, po zmene stránok `node tools/hostia-verzia.mjs`.
 
 ## Zostáva na vás
 
-1. Skúška na skutočnom iPhone a Androide: fotoaparát, hlas, 3D.
-2. Zapnutie podľa `UKAZKA.md`, časť 2, a zlúčenie do `main`.
-3. Vlastné otázky do hry stolov, menu, odvoz a ubytovanie.
+1. Skúška na skutočnom iPhone a Androide: fotoaparát, hlas, film a jeho hudba.
+2. Zlúčenie do `main` a opätovné nasadenie `hostia.sql` a funkcie `hostia` podľa `UKAZKA.md`, časť 2.
+3. Vlastné otázky o vás dvoch a ich schválenie.
 
 ## Zrušené
 

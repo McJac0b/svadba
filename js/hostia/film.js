@@ -7,7 +7,10 @@ const FPS = 30, SR = 48000, mmss = s => `${Math.floor(s / 60)}:${String(Math.flo
 const krstne = m => String(m || "").trim().split(/\s+/)[0] || "Hosť";
 async function naraz(L, n, f) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, L.length) }, async () => { while (i < L.length) await f(L[i++]); })); }
 async function bitmapa(b, max) { let m; try { m = await createImageBitmap(b, { imageOrientation: "from-image" }); } catch (e) { m = await createImageBitmap(b); } const k = max / Math.max(m.width, m.height); if (k >= 1) return m; const c = platno(Math.round(m.width * k), Math.round(m.height * k)), x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(m, 0, 0, c.width, c.height); m.close?.(); return c; }
-const nacitaj = async (u, signal) => { const r = await fetch(u, { signal, referrerPolicy: "no-referrer" }); if (!r.ok) throw new Error(`súbor ${r.status}`); return r.blob(); };
+async function nacitaj(u, signal) {
+  try { const r = await fetch(u, { signal, referrerPolicy: "no-referrer" }); if (!r.ok) throw new Error(`súbor ${r.status}`); return await r.blob(); }
+  catch (e) { if (e.name === "AbortError" || !u.startsWith("blob:")) throw e; /* ukážka v Claude nedovolí fetch na blob:, obrázok áno */ const i = new Image(); i.src = u; await i.decode(); const c = platno(i.naturalWidth, i.naturalHeight); c.getContext("2d").drawImage(i, 0, 0); return new Promise(a => c.toBlob(a, "image/jpeg", 0.9)); }
+}
 
 /* Pripraví film. L = položky albumu, krok(0..1, text) = priebeh. */
 export async function priprav(L, { par, moje = false, titul, vys = false, krok = () => { }, signal } = {}) {

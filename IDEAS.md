@@ -2,7 +2,9 @@
 
 Vybrané podľa jedného pravidla: musí to byť osobné alebo zábavné, nie ďalší formulár.
 
-## 1. Svetelná vlna (hotová, dá sa vyskúšať)
+Nápady 1, 3, 4 a 5 rátajú s mobilom v ruke počas svadby. Odkedy platí „mobil vo vrecku“, sú odložené.
+
+## 1. Svetelná vlna (hotová, štandardne vypnutá)
 
 Starejší ťukne na mobile a mobily hostí sa stanú svetlami. Každý vie, kde v sále sedí, takže svetlo naozaj prejde sálou od stola k stolu a skončí pri vás dvoch. Najkrajšie po zotmení pri prvom tanci. Hosť nič nevypĺňa, len zdvihne mobil.
 
@@ -28,3 +30,15 @@ Kto nemohol prísť, nahrá vopred 20 sekúnd. Hosťovi pri stole, ktorý ho poz
 ## 5. Posledná pieseň
 
 Hodinu pred koncom stránka každému ukáže jedinú otázku: ktorá z troch piesní má byť posledná? Kto hlasuje, má prísť na parket. DJ vidí výsledok hneď, stena ho ukáže až pri prvých tónoch.
+
+## 6. Film zo svadby (hotový)
+
+Po odhalení sa z fotiek a odkazov hostí sám zloží film s hudbou, ktorá vznikla z vašich mien. Na prvé výročie sa zloží znova, aj s odkazmi, ktoré ste rok nevideli.
+
+## 7. Hlasy pre film
+
+Doma pred svadbou by hosť namiesto textu nahovoril jednu vetu: „Prajem vám, aby...“. Film by ich spojil do jedného spoločného priania. Základ je hotový, hlasové odkazy už vo filme hrajú.
+
+## 8. Vytlačený album
+
+Z tých istých fotiek, ktoré vyberie film, by sa dalo pripraviť PDF na tlač fotoknihy, po kapitolách a s citátmi hostí.
