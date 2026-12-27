@@ -38,11 +38,11 @@ const api = vytvorApi({
   async pesnicky() { return must(await admin.from("hostia_pesnicky").select("id, meno, nazov, hrane").order("vznik")); },
   hrane: async (id: string, ano: boolean) => must(await admin.from("hostia_pesnicky").update({ hrane: ano }).eq("id", id)),
   stavZmen: (stary: Any, novy: Any) => rpc("hostia_stav_zmen", { stary, novy }),
-  /* len to, čo vzniklo v skúšobnom režime; odkazy a tipy, ktoré hostia poslali z domu, ostanú */
+  /* len skúšobné fotky a hra; odkazy, tipy z domu a pesničky sú vždy skutočné, tie ostanú */
   async vymaz() {
-    const L = must(await admin.from("hostia_zabery").select("subor, nahlad").eq("skuska", true)), P = L.flatMap((z: Any) => [z.subor, z.nahlad]).filter(Boolean);
+    const L = must(await admin.from("hostia_zabery").select("subor, nahlad").eq("skuska", true).eq("druh", "foto")), P = L.flatMap((z: Any) => [z.subor, z.nahlad]).filter(Boolean);
     for (let i = 0; i < P.length; i += 500) must(await admin.storage.from(BUCKET).remove(P.slice(i, i + 500)));
-    for (const t of ["hostia_zabery", "hostia_pesnicky", "hostia_odpovede"]) must(await admin.from(t).delete().eq("skuska", true)); must(await admin.from("hostia_odpovede").delete().gte("kolo", 1)); must(await admin.from("hostia_pokusy").delete().gte("id", 0)); must(await admin.from("hostia_stav").update({ data: {} }).eq("id", "main"));
+    must(await admin.from("hostia_zabery").delete().eq("skuska", true).eq("druh", "foto")); must(await admin.from("hostia_odpovede").delete().gte("kolo", 1)); must(await admin.from("hostia_pokusy").delete().gte("id", 0)); must(await admin.from("hostia_stav").update({ data: {} }).eq("id", "main"));
   },
 } as Any);
 

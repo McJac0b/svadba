@@ -27,7 +27,7 @@ Na živej databáze už beží staršia verzia. Novú treba nasadiť znova, asi 
 2. **Edge Functions → hostia → Code:** nahraďte celý obsah súborom `supabase/functions/hostia/index.ts` a dajte **Deploy**. **Verify JWT** nechajte vypnuté.
 3. **Zlúčte vetvu do `main`.**
 4. V plánovači otvorte **Pre hostí → Otázky o vás**. Upravte 10 otázok, teraz sú vymyslené, a zaškrtnite **Otázky sú hotové, ukázať ich hosťom**. Bez toho ich hostia neuvidia.
-5. **Skúška naostro:** Pre hostí → **Odhalenie a skúška** → **Skúšobný režim**. Odfoťte na mobile aspoň päť záberov a ťuknite na **Odhaliť o 2 minúty**. Potom **Skončiť skúšku** a **Vymazať, čo vzniklo v skúšobnom režime**. Žiadny čas už nastavovať netreba.
+5. **Skúška naostro:** Pre hostí → **Odhalenie a skúška** → **Skúšobný režim**. Odfoťte na mobile aspoň päť záberov a ťuknite na **Odhaliť o 2 minúty**. Potom **Skončiť skúšku** a **Vymazať skúšobné fotky a hru**. Žiadny čas už nastavovať netreba. Skúšobné sú iba fotky a hra. Odkaz, tip alebo pesnička, ktorú pri skúške pošlete, je skutočná a ostane.
 6. Asi dva týždne pred svadbou: **Pošlite hosťom ich odkaz**. Pri každej pozvánke je WhatsApp, SMS aj kopírovanie a vidno, kto už má hotovo. Neskôr stačí zaškrtnúť **Ukázať len tých, čo ešte nemajú hotovo**.
 7. **Starejšiemu** pošlite jeho odkaz. **Živú stenu** otvorte na počítači pri projektore na celú obrazovku (F11). Hru posúva starejší z mobilu, šípky, prezentačný ovládač, alebo kláves **S** a beží sama.
 
