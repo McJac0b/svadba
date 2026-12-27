@@ -4,7 +4,7 @@ Zmysel celej veci: **doma pár drobností, na svadbe mobil vo vrecku, po svadbe 
 
 ## 1. Päť minút na mobile
 
-Ukážka nepotrebuje databázu. Hostia aj fotky sú vymyslení a všetko ostáva vo vašom prehliadači. Kým zmeny nie sú v `main`, otvorte ju cez odkaz, ktorý ste dostali v chate. Po zlúčení bude na `https://mcjac0b.github.io/svadba/hostia.html?ukazka`.
+Ukážka nepotrebuje databázu. Hostia aj fotky sú vymyslení a všetko ostáva vo vašom prehliadači. Je na `https://mcjac0b.github.io/svadba/hostia.html?ukazka`.
 
 V ukážke cez Claude nefunguje priamy fotoaparát (ponúkne sa ten v mobile), nahrávanie hlasu, sťahovanie ani režim offline. Na nasadenej stránke tieto obmedzenia nie sú.
 
@@ -21,17 +21,19 @@ V ukážke cez Claude nefunguje priamy fotoaparát (ponúkne sa ten v mobile), n
 
 ## 2. Čo treba pred svadbou zapnúť
 
-Na živej databáze už beží staršia verzia. Novú treba nasadiť znova, asi 5 minút. Na poradí krokov 1 až 3 nezáleží, nová stránka zvládne aj starú funkciu, len hra na stene sa dovtedy nespustí.
+Nová stránka, SQL aj funkcia `hostia` už naživo bežia, nasadzovať nič netreba. Celý priebeh s platným odkazom na živom serveri však ešte nikto neoveril, na to je krok 2.
 
-1. **SQL Editor → New query:** vložte celý `supabase/hostia.sql`, **Run**. Doterajších dát sa nedotkne a dá sa spustiť opakovane.
-2. **Edge Functions → hostia → Code:** nahraďte celý obsah súborom `supabase/functions/hostia/index.ts` a dajte **Deploy**. **Verify JWT** nechajte vypnuté.
-3. **Zlúčte vetvu do `main`.**
-4. V plánovači otvorte **Pre hostí → Otázky o vás**. Upravte 10 otázok, teraz sú vymyslené, a zaškrtnite **Otázky sú hotové, ukázať ich hosťom**. Bez toho ich hostia neuvidia.
-5. **Skúška naostro:** Pre hostí → **Odhalenie a skúška** → **Skúšobný režim**. Odfoťte na mobile aspoň päť záberov a ťuknite na **Odhaliť o 2 minúty**. Potom **Skončiť skúšku** a **Vymazať, čo vzniklo v skúšobnom režime**. Žiadny čas už nastavovať netreba.
-6. Asi dva týždne pred svadbou: **Pošlite hosťom ich odkaz**. Pri každej pozvánke je WhatsApp, SMS aj kopírovanie a vidno, kto už má hotovo. Neskôr stačí zaškrtnúť **Ukázať len tých, čo ešte nemajú hotovo**.
-7. **Starejšiemu** pošlite jeho odkaz. **Živú stenu** otvorte na počítači pri projektore na celú obrazovku (F11). Hru posúva starejší z mobilu, šípky, prezentačný ovládač, alebo kláves **S** a beží sama.
+1. V plánovači otvorte **Pre hostí → Otázky o vás**. Upravte 10 otázok, teraz sú vymyslené, a zaškrtnite **Otázky sú hotové, ukázať ich hosťom**. Bez toho ich hostia neuvidia.
+2. **Skúška naostro:** Pre hostí → **Odhalenie a skúška** → **Skúšobný režim**. Odfoťte na mobile aspoň päť záberov a ťuknite na **Odhaliť o 2 minúty**. Potom **Skončiť skúšku** a **Vymazať, čo vzniklo v skúšobnom režime**. Žiadny čas už nastavovať netreba.
+3. Asi dva týždne pred svadbou: **Pošlite hosťom ich odkaz**. Pri každej pozvánke je WhatsApp, SMS aj kopírovanie a vidno, kto už má hotovo. Neskôr stačí zaškrtnúť **Ukázať len tých, čo ešte nemajú hotovo**.
+4. **Starejšiemu** pošlite jeho odkaz. **Živú stenu** otvorte na počítači pri projektore na celú obrazovku (F11). Hru posúva starejší z mobilu, šípky, prezentačný ovládač, alebo kláves **S** a beží sama.
 
 V deň svadby nič nezapínate. Ráno po nej máte od 10:00 do 12:00 čas niečo skryť. O 12:00 sa hosťom otvorí album aj film.
+
+**Keby sa SQL alebo funkcia niekedy zmenili,** nasaďte znova ten súbor, ktorý sa zmenil:
+
+- **SQL Editor → New query:** vložte celý `supabase/hostia.sql`, **Run**. Doterajších dát sa nedotkne a dá sa spustiť opakovane.
+- **Edge Functions → hostia → Code:** nahraďte celý obsah súborom `supabase/functions/hostia/index.ts` a dajte **Deploy**. **Verify JWT** nechajte vypnuté.
 
 ## 3. Stačí bezplatná Supabase?
 
