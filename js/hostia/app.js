@@ -19,12 +19,18 @@ const taby = () => { const c = casti(), x = [c.miesto && ["miesto", "Miesto"], c
 export const G = { root: null, s: null, data: null, stav: null, tab: "domov", off: null };
 let mojaVlna = null, dopyt = null, nesleduj = null;
 const RIAD = { konci() { dopyt?.stop(); dopyt = null; nesleduj?.(); G.off?.konci?.(); G.off = null; mojaVlna?.konci(); mojaVlna = null; } };
-const uloz = () => ulozisko.set(KEY, { odkaz: G.odkaz, s: G.s, data: { ...G.data, stav: G.stav }, tab: G.tab });
+const uloz = () => ulozisko.set(KEY, { odkaz: G.odkaz, s: G.s, data: { ...G.data, stav: G.stav?.server || G.stav }, tab: G.tab });
+/* Bez odpovede servera rozhodne v svadobný deň čas: fotoaparát sa otvorí, aj keď mobil od rána nemal signál. Všetko ostatné otvára iba server.
+   Skúška sa začiatkom svadobného dňa končí, jej zábery ani odhalenie už neplatia. Pôvodný stav ostáva v „server“, ukladá sa iba ten. */
+function podlaCasu(v) {
+  const S = v?.svadba, t = teraz(); if (!S || t < S) return v; const n = v.skuska ? { ...v, skuska: false, odhalene: false, ...(v.odhalenie < S ? { odhalenie: undefined, kontrola: undefined } : {}), foto: { ...v.foto, faza: "pred", zostava: v.foto.pocet, hotove: [] } } : v;
+  return n.foto.faza !== "pred" || t >= (n.odhalenie || S + 1296e5) ? v : { ...n, foto: { ...n.foto, faza: "ide" }, server: v };
+}
 
 export async function start(root) { RIAD.konci(); await otvorStranku(root); return RIAD; }
 async function otvorStranku(root) {
   G.root = root; const h = hash(), st = ulozisko.get(KEY); G.odkaz = h.get("k") ? `k${h.get("k")}` : h.get("e") ? `e${h.get("e")}` : "";
-  if (st?.s && st.data?.ja && (!G.odkaz || st.odkaz === G.odkaz)) { Object.assign(G, { s: st.s, odkaz: st.odkaz, data: st.data, stav: st.data.stav }); return domov(h.get("t") || "domov"); }
+  if (st?.s && st.data?.ja && (!G.odkaz || st.odkaz === G.odkaz)) { Object.assign(G, { s: st.s, odkaz: st.odkaz, data: st.data, stav: podlaCasu(st.data.stav) }); return domov(h.get("t") || "domov"); }
   if (!G.odkaz) return sprava("Vitaj", "Otvor stránku cez odkaz zo svojej pozvánky.");
   return kto();
 }
@@ -48,13 +54,14 @@ function domov(tab, prvy) {
   G.root.innerHTML = `<div class="h-app"><div class="h-pas" id="pas" hidden></div><button class="h-spat" id="spat" hidden>${ikona("sipka")} Späť</button><main id="obsah" tabindex="-1"></main><nav class="h-nav" aria-label="Časti stránky" hidden></nav></div>`; menu();
   $(".h-nav").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) ukaz(b.dataset.tab); }); $("#spat").addEventListener("click", () => ukaz("domov")); $("#pas").addEventListener("click", e => { const b = e.target.closest("[data-do]"); if (b?.dataset.do === "vlna") spustiVlnu(); else if (b) ukaz(b.dataset.do); });
   ukaz(taby().some(t => t[0] === tab) ? tab : "domov", prvy); nesleduj = fronta.sleduj(x => { if (x.s && x.s !== G.s) return; if (x.stav) novyStav(x.stav); if (x.odmietnute) toast(x.odmietnute === "plno" ? "Film je už plný, tento záber sa neodoslal." : "Záber sa nepodarilo uložiť."); G.off?.fronta?.(x); }); fronta.posli();
-  /* pri otvorení celý balík, potom už len malý stav */
-  let cely = 0; dopyt = opakuj(async () => { if (Date.now() - cely > 6e5) { const r = await volaj("data", { s: G.s }); if (r.status === 200) { cely = Date.now(); noveData(r); } else if (r.chyba === "relacia") { dopyt.stop(); ulozisko.set(KEY, null); if (G.odkaz) kto(); else sprava("Otvor odkaz znova", chyba(r)); } else odpojene(r); } else { const r = await volaj("stav", { s: G.s }); r.status === 200 ? novyStav(r) : odpojene(r); } }, () => { const v = G.stav; return v?.svetlo ? 2000 : G.tab === "hra" && v?.kviz.faza !== "koniec" ? 3000 : v && !v.odhalene && v.odhalenie - teraz() < 90000 && v.odhalenie - teraz() > -60000 ? 5000 : 60000; });
+  /* pri otvorení celý balík, potom už len malý stav; na odpoveď sa pri slabom signáli čaká dlho, preto najprv čas */
+  let cely = 0; dopyt = opakuj(async () => { const cas = podlaCasu(G.stav); if (cas !== G.stav) prijmi(cas); if (Date.now() - cely > 6e5) { const r = await volaj("data", { s: G.s }); if (r.status === 200) { cely = Date.now(); noveData(r); } else if (r.chyba === "relacia") { dopyt.stop(); ulozisko.set(KEY, null); if (G.odkaz) kto(); else sprava("Otvor odkaz znova", chyba(r)); } else odpojene(r); } else { const r = await volaj("stav", { s: G.s }); r.status === 200 ? novyStav(r) : odpojene(r); } }, () => { const v = G.stav; return v?.svetlo ? 2000 : G.tab === "hra" && v?.kviz.faza !== "koniec" ? 3000 : v && !v.odhalene && v.odhalenie - teraz() < 90000 && v.odhalenie - teraz() > -60000 ? 5000 : 60000; });
 }
 function menu() { const T = taby(), n = $(".h-nav"), x = JSON.stringify(T); if (!n || n.dataset.x === x) return; n.dataset.x = x; n.hidden = !T.length; $(".h-app").classList.toggle("bez-nav", !T.length); n.innerHTML = T.map(([k, l]) => `<button data-tab="${k}" ${k === G.tab ? "aria-current" : ""}>${ikona(k === "domov" ? l === "Doma" ? "domov" : "foto" : k)}<span>${l}</span><i hidden></i></button>`).join(""); }
-const odpojene = r => { if (r.status === 0) document.documentElement.classList.add("bez-siete"); };
+const odpojene = r => { if (r.status === 0) document.documentElement.classList.add("bez-siete"); const v = podlaCasu(G.stav); if (v !== G.stav && r.chyba !== "relacia") prijmi(v); };
 function noveData(d) { document.documentElement.classList.remove("bez-siete"); const { status, ...x } = d, ine = JSON.stringify([x.miesto, x.program, x.info, x.ja, x.otazky]) !== JSON.stringify([G.data.miesto, G.data.program, G.data.info, G.data.ja, G.data.otazky]); G.data = x; novyStav(x.stav); if (ine && (["miesto", "program"].includes(G.tab) || G.tab === "domov" && G.stav.foto.faza === "pred")) ukaz(G.tab); }
-export function novyStav({ status, ...v }) { document.documentElement.classList.remove("bez-siete"); const bolo = G.stav; G.stav = v; uloz(); menu(); pas(); const skryta = ["miesto", "program", "hra"].includes(G.tab) && !casti()[G.tab]; if (skryta || bolo && G.tab === "domov" && (bolo.odhalene !== v.odhalene || bolo.foto.faza !== v.foto.faza)) ukaz("domov"); else G.off?.stav?.(v, bolo); if (bolo && bolo.stol !== v.stol) { volaj("data", { s: G.s }).then(r => r.status === 200 && noveData(r)); } }
+export function novyStav({ status, ...v }) { document.documentElement.classList.remove("bez-siete"); prijmi(v); }
+function prijmi(v) { const bolo = G.stav; G.stav = v; uloz(); menu(); pas(); const skryta = ["miesto", "program", "hra"].includes(G.tab) && !casti()[G.tab]; if (skryta || bolo && G.tab === "domov" && (bolo.odhalene !== v.odhalene || bolo.foto.faza !== v.foto.faza)) ukaz("domov"); else G.off?.stav?.(v, bolo); if (bolo && bolo.stol !== v.stol) { volaj("data", { s: G.s }).then(r => r.status === 200 && noveData(r)); } }
 /* pás hore: čo sa práve deje a stojí za ťuknutie */
 function pas() {
   const v = G.stav, e = $("#pas"); if (!e || !v) return; const k = v.kviz, P = v.svetlo && !(v.svetlo.od && teraz() > v.svetlo.od + v.svetlo.trva) ? ["vlna", "Svetelná vlna", "Pridaj svoj mobil"] : casti().hra && !v.odhalene && ["bezi", "vyhodnotene"].includes(k.faza) && G.tab !== "hra" ? ["hra", `Hra stolov: ${k.i + 1}. otázka`, "Hrať"] : v.odhalene && G.tab !== "domov" ? ["domov", "Album je odomknutý", "Otvoriť"] : null; e.hidden = !P; if (P && e.dataset.x !== P.join()) { e.dataset.x = P.join(); e.innerHTML = `<button data-do="${P[0]}"><b>${P[1]}</b><span>${P[2]} ${ikona("sipka")}</span></button>`; } if (!P) e.dataset.x = ""; const i = $('[data-tab="hra"] i'); if (i) i.hidden = k.faza !== "bezi" || k.volba !== null; if (!v.svetlo && mojaVlna) { mojaVlna.konci(); mojaVlna = null; } else mojaVlna?.stav(v.svetlo);
